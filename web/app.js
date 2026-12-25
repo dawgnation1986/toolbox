@@ -53,7 +53,7 @@ const ROUTES = {
   overview: { title: '概览', sub: '服务器运行状态一览' },
   monitor: { title: '实时监控', sub: 'CPU、内存、网络与磁盘曲线每秒刷新' },
   system: { title: '系统信息', sub: '硬件、磁盘与网络接口详情' },
-  files: { title: '文件管理', sub: '浏览目录、在线编辑文本、上传下载与修改权限' },
+  files: { title: '文件管理', sub: '浏览目录、Monaco 在线编辑、上传下载与修改权限' },
   docker: { title: 'Docker 容器', sub: '管理容器启停、日志、镜像拉取与清理' },
   tasks: { title: '计划任务', sub: '按 cron 表达式定时执行 Shell 命令并保留日志' },
   checkup: { title: '系统巡检', sub: '自动评分并列出需要关注的问题' },
@@ -2185,6 +2185,7 @@ function bindAdvancedEvents() {
   $('#file-editor-close').addEventListener('click', () => closeDialog('#file-editor-dialog'));
   $('#file-editor-cancel').addEventListener('click', () => closeDialog('#file-editor-dialog'));
   $('#file-editor-download').addEventListener('click', () => { if (state.files.editingPath) downloadFilePath(state.files.editingPath); });
+  $('#file-editor-format').addEventListener('click', formatMonacoDocument);
   $('#file-editor-content').addEventListener('keydown', (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();
@@ -2192,6 +2193,13 @@ function bindAdvancedEvents() {
     }
   });
   $('#file-editor-dialog').addEventListener('close', () => {
+    disposeMonacoEditor();
+    const shell = $('#file-editor-shell');
+    const loading = $('#file-editor-loading');
+    const ta = $('#file-editor-content');
+    if (shell) shell.hidden = true;
+    if (loading) loading.hidden = true;
+    if (ta) { ta.hidden = false; ta.value = ''; }
     state.files.editingPath = '';
     showFormError('#file-editor-error', '');
   });
@@ -2533,6 +2541,213 @@ function isImageFile(name) {
   return /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i.test(String(name || ''));
 }
 
+const MONACO_LANGUAGE_RULES = [
+  [/^(dockerfile|containerfile)$/i, 'dockerfile'],
+  [/\.(js|mjs|cjs)$/i, 'javascript'],
+  [/\.(jsx)$/i, 'javascript'],
+  [/\.(ts|mts|cts)$/i, 'typescript'],
+  [/\.(tsx)$/i, 'typescript'],
+  [/\.(json|jsonc|json5|webmanifest)$/i, 'json'],
+  [/\.(html|htm|vue|svelte)$/i, 'html'],
+  [/\.(css)$/i, 'css'],
+  [/\.(scss)$/i, 'scss'],
+  [/\.(less)$/i, 'less'],
+  [/\.(md|markdown|mdx)$/i, 'markdown'],
+  [/\.(py|pyw)$/i, 'python'],
+  [/\.(php|phtml)$/i, 'php'],
+  [/\.(xml|svg|plist)$/i, 'xml'],
+  [/\.(sql)$/i, 'sql'],
+  [/\.(sh|bash|zsh|ksh)$/i, 'shell'],
+  [/\.(ya?ml)$/i, 'yaml'],
+  [/\.(ini|cfg|conf|properties|env|toml)$/i, 'ini'],
+  [/\.(go)$/i, 'go'],
+  [/\.(rs)$/i, 'rust'],
+  [/\.(java)$/i, 'java'],
+  [/\.(c|h)$/i, 'c'],
+  [/\.(cpp|cc|cxx|hpp|hh|hxx)$/i, 'cpp'],
+  [/\.(cs)$/i, 'csharp'],
+  [/\.(rb|rake|gemspec)$/i, 'ruby'],
+  [/\.(bat|cmd)$/i, 'bat'],
+  [/\.(ps1|psm1|psd1)$/i, 'powershell'],
+  [/\.(lua)$/i, 'lua'],
+  [/\.(proto)$/i, 'proto'],
+  [/\.(graphql|gql)$/i, 'graphql'],
+  [/\.(vue)$/i, 'html'],
+];
+
+const monacoState = {
+  loadPromise: null,
+  editor: null,
+  model: null,
+  languageId: 'plaintext',
+};
+
+function monacoLanguageForFile(name) {
+  const base = String(name || '').split('/').pop() || '';
+  for (const [re, id] of MONACO_LANGUAGE_RULES) {
+    if (re.test(base)) return id;
+  }
+  return 'plaintext';
+}
+
+function monacoLanguageLabel(monaco, id) {
+  const item = monaco && monaco.languages && monaco.languages.getLanguages
+    ? monaco.languages.getLanguages().find((l) => l.id === id)
+    : null;
+  return (item && item.aliases && item.aliases[0]) || (id === 'plaintext' ? 'Plain Text' : id);
+}
+
+function loadMonaco() {
+  if (monacoState.loadPromise) return monacoState.loadPromise;
+  monacoState.loadPromise = new Promise((resolve, reject) => {
+    if (typeof window.require !== 'function') {
+      reject(new Error('Monaco 加载器未加载'));
+      return;
+    }
+    try {
+      window.require.config({ paths: { vs: '/monaco/vs' } });
+    } catch (_) { /* ignore */ }
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('Monaco 编辑器加载超时'));
+    }, 20000);
+    window.require(['vs/editor/editor.main'], () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (!window.monaco) { reject(new Error('Monaco 编辑器不可用')); return; }
+      resolve(window.monaco);
+    }, (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err instanceof Error ? err : new Error('Monaco 编辑器加载失败'));
+    });
+  }).catch((err) => {
+    monacoState.loadPromise = null;
+    throw err;
+  });
+  return monacoState.loadPromise;
+}
+
+function disposeMonacoEditor() {
+  if (monacoState.editor) {
+    try { monacoState.editor.dispose(); } catch (_) { /* ignore */ }
+    monacoState.editor = null;
+  }
+  if (monacoState.model) {
+    try { monacoState.model.dispose(); } catch (_) { /* ignore */ }
+    monacoState.model = null;
+  }
+  monacoState.languageId = 'plaintext';
+  const host = $('#file-editor-monaco');
+  if (host) host.innerHTML = '';
+}
+
+function updateMonacoStatus() {
+  const editor = monacoState.editor;
+  if (!editor) return;
+  const pos = editor.getPosition();
+  const sel = editor.getSelection();
+  const model = editor.getModel();
+  const posEl = $('#file-editor-status-pos');
+  if (posEl) {
+    let text = pos ? `Ln ${pos.lineNumber}, Col ${pos.column}` : 'Ln 1, Col 1';
+    if (sel && model && !sel.isEmpty()) text += ` (已选 ${model.getValueInRange(sel).length})`;
+    posEl.textContent = text;
+  }
+  const langEl = $('#file-editor-status-lang');
+  if (langEl && window.monaco) langEl.textContent = monacoLanguageLabel(window.monaco, monacoState.languageId);
+}
+
+function createMonacoEditor(monaco, data, entry) {
+  disposeMonacoEditor();
+  let langId = monacoLanguageForFile(entry.name || data.path);
+  if (!monaco.languages.getLanguages().some((l) => l.id === langId)) langId = 'plaintext';
+  monacoState.languageId = langId;
+  if (monaco.languages.json && monaco.languages.json.jsonDefaults) {
+    try {
+      monaco.languages.json.jsonDefaults.setDiagnosticsOptions({
+        validate: true,
+        allowComments: true,
+        trailingCommas: true,
+        enableSchemaRequest: false,
+      });
+    } catch (_) { /* ignore */ }
+  }
+  const model = monaco.editor.createModel(data.content, langId, monaco.Uri.file(data.path));
+  const fontSize = Math.min(24, Math.max(11, Number(localStorage.getItem('tb_editor_font_size')) || 14));
+  const editor = monaco.editor.create($('#file-editor-monaco'), {
+    model,
+    theme: 'vs-dark',
+    automaticLayout: true,
+    fontSize,
+    fontFamily: "'Cascadia Code', 'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace",
+    fontLigatures: true,
+    tabSize: 2,
+    insertSpaces: true,
+    detectIndentation: true,
+    minimap: { enabled: window.innerWidth >= 720, renderCharacters: false, maxColumn: 80 },
+    scrollBeyondLastLine: false,
+    smoothScrolling: true,
+    cursorBlinking: 'smooth',
+    cursorSmoothCaretAnimation: 'on',
+    lineNumbersMinChars: 4,
+    renderLineHighlight: 'all',
+    renderWhitespace: 'selection',
+    bracketPairColorization: { enabled: true, independentColorPoolPerBracketType: true },
+    guides: { bracketPairs: 'active', bracketPairsHorizontal: true, indentation: true },
+    folding: true,
+    foldingHighlight: true,
+    showFoldingControls: 'mouseover',
+    stickyScroll: { enabled: true, maxLineCount: 3 },
+    padding: { top: 10, bottom: 10 },
+    mouseWheelZoom: true,
+    formatOnPaste: true,
+    formatOnType: true,
+    wordWrap: window.innerWidth < 640 ? 'on' : 'off',
+    quickSuggestions: { other: 'on', comments: 'off', strings: 'on' },
+    suggestOnTriggerCharacters: true,
+    acceptSuggestionOnEnter: 'on',
+    tabCompletion: 'on',
+    parameterHints: { enabled: true },
+    links: true,
+    colorDecorators: true,
+    contextmenu: true,
+    fixedOverflowWidgets: true,
+    scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
+    overviewRulerBorder: false,
+    ariaLabel: `代码编辑器：${entry.name || data.path}`,
+  });
+  monacoState.model = model;
+  monacoState.editor = editor;
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+    const form = $('#file-editor-form');
+    if (form) form.requestSubmit();
+  });
+  editor.onDidChangeCursorSelection(() => updateMonacoStatus());
+  updateMonacoStatus();
+  return editor;
+}
+
+function formatMonacoDocument() {
+  const editor = monacoState.editor;
+  if (!editor) return;
+  const action = editor.getAction('editor.action.formatDocument');
+  if (!action || (typeof action.isSupported === 'function' && !action.isSupported())) {
+    showToast('当前文件类型不支持自动格式化', 'warn', 3600);
+    return;
+  }
+  Promise.resolve(action.run()).then(() => {
+    editor.focus();
+    showToast('已格式化文档', 'ok', 2400);
+  }).catch((err) => {
+    showToast(`格式化失败：${err && err.message ? err.message : '未知错误'}`, 'fail', 4800);
+  });
+}
+
 function downloadFilePath(path) {
   const a = document.createElement('a');
   a.href = `/api/files/download?path=${encodeURIComponent(path)}`;
@@ -2834,11 +3049,37 @@ async function openFileEntry(entry) {
     $('#file-editor-title').textContent = `编辑文件 · ${entry.name}`;
     $('#file-editor-meta').textContent = `${data.path} · ${fmtBytes(data.size)} · ${data.mode} · 修改于 ${data.mod_time}`;
     const ta = $('#file-editor-content');
+    const shell = $('#file-editor-shell');
+    const loading = $('#file-editor-loading');
+    const dialog = $('#file-editor-dialog');
+    disposeMonacoEditor();
     ta.value = data.content;
     ta.scrollTop = 0;
+    ta.hidden = true;
+    shell.hidden = true;
+    loading.hidden = false;
     showFormError('#file-editor-error', '');
-    $('#file-editor-dialog').showModal();
-    setTimeout(() => ta.focus(), 30);
+    if (!dialog.open) dialog.showModal();
+    try {
+      const monaco = await loadMonaco();
+      if (state.files.editingPath !== data.path || !dialog.open) return;
+      createMonacoEditor(monaco, data, entry);
+      loading.hidden = true;
+      shell.hidden = false;
+      requestAnimationFrame(() => {
+        if (monacoState.editor) {
+          monacoState.editor.layout();
+          monacoState.editor.focus();
+        }
+      });
+    } catch (err) {
+      loading.hidden = true;
+      shell.hidden = true;
+      ta.hidden = false;
+      ta.value = data.content;
+      setTimeout(() => ta.focus(), 30);
+      showToast(`Monaco 加载失败，已切换为纯文本编辑：${err && err.message ? err.message : '未知错误'}`, 'warn', 6000);
+    }
   } catch (ex) {
     if (handleAuthError(ex)) return;
     showToast(ex.message, 'warn', 6000);
@@ -2855,9 +3096,12 @@ async function onFileEditorSubmit(event) {
   btn.textContent = '保存中…';
   err.hidden = true;
   try {
+    const content = monacoState.editor && monacoState.editor.getModel()
+      ? monacoState.editor.getValue()
+      : $('#file-editor-content').value;
     const res = await api('/api/files/write', {
       method: 'POST',
-      body: { path, content: $('#file-editor-content').value },
+      body: { path, content },
     });
     const savedPath = state.files.path;
     closeDialog('#file-editor-dialog');

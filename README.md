@@ -30,7 +30,7 @@ Miyuku Toolbox 是一个用 Go 编写的 Linux 服务器工具箱，单个静态
 - **进程管理**：列出最多 300 个进程（250ms 采样、按 CPU / 内存排序），支持筛选、结束进程（SIGTERM / SIGKILL）与后台启动命令；禁止结束 PID 1 与面板自身，面板启动的进程按进程组一并终止，输出追加到 `/var/log/toolbox/processes.log`（0600）。
 - **Web SSH 终端**：面板内置 xterm.js + WebSocket + PTY 终端，登录后可直接操作服务器 Shell；校验会话 Cookie、CSRF 与同源 Origin，最多 8 个并发会话；HTTP 访问时显示明文传输警告，建议通过 HTTPS 或本机反代使用。
 - **实时监控中心**：Web 面板通过 SSE 每秒推送 CPU、内存、Swap、网络吞吐与根分区指标，4 张 Canvas 卡片绘制渐变面积曲线、网格与自动量程，支持暂停 / 继续、断线重连以及 EventSource 不可用时的轮询降级；终端菜单「16) 实时监控」每秒刷新进度条，CLI 支持 `toolbox monitor --watch` 与 `--json`。
-- **文件管理器**：Web 面板可浏览目录、在线编辑并原子保存文本（2 MiB 上限，拒绝二进制）、预览图片、流式上传（200 MiB 上限，不覆盖同名文件）、下载、新建文件夹 / 文件、重命名 / 移动、修改八进制权限与递归删除；`/`、`/etc`、`/usr`、`/var` 等顶层系统目录禁止直接删除 / 改名 / chmod，其子文件仍可正常编辑。
+- **文件管理器**：Web 面板可浏览目录，内置 **Monaco 编辑器（VS Code 同款内核）** 在线编辑并原子保存文本（2 MiB 上限，拒绝二进制），支持 60+ 语言语法高亮、智能补全、行号、代码折叠、缩略图、多光标、查找替换、格式化和 `Ctrl+S` 保存；同时支持图片预览、流式上传（200 MiB 上限，不覆盖同名文件）、下载、新建文件夹 / 文件、重命名 / 移动、修改八进制权限与递归删除；`/`、`/etc`、`/usr`、`/var` 等顶层系统目录禁止直接删除 / 改名 / chmod，其子文件仍可正常编辑。
 - **Docker 容器管理**：展示 Docker 版本、容器与镜像统计；支持启动、停止、重启、暂停、恢复、强制终止、强制删除、查看日志（最多 1000 行）、拉取镜像与清理停止容器 / 悬空镜像；Docker 不可用时给出安装提示。Web 页面、终端菜单「17)」与 CLI `toolbox docker ...` 共用能力。
 - **Cron 计划任务**：Web 面板、终端菜单「18)」与 CLI 均可创建和管理 5 段 cron 表达式任务（支持 `*`、列表、范围、步长），状态保存于 `/var/lib/toolbox/tasks.json` 并同步 `/etc/cron.d/toolbox-tasks`；支持启用 / 禁用、编辑、删除、立即运行并查看输出、查看独立日志；`flock` 防并发，超时终止整个进程组，并检测 cron 服务是否运行。
 - **概览 / 系统信息 / 网络诊断 / 监听端口**：CPU、内存、磁盘、网络接口、DNS / TCP / HTTP+TLS 检测与端口列表。
@@ -195,6 +195,10 @@ Web 面板白色为主、蓝色为辅，卡片 + 细边框的扁平风格；响�
 | --- | --- |
 | ![Docker 容器](docs/screenshots/docker.png) | ![计划任务](docs/screenshots/tasks.png) |
 
+Monaco 代码编辑器（VS Code 同款内核，离线内嵌在二进制中）：
+
+![Monaco 代码编辑器](docs/screenshots/editor.png)
+
 官网落地页源码在 [`docs/index.html`](docs/index.html)，已通过 GitHub Pages 发布：<https://dawgnation1986.github.io/toolbox/>。页面同样采用白主蓝辅的扁平设计，也可直接部署到 `toolbox.miyuku.dpdns.org`。
 
 ![官网](docs/screenshots/site.png)
@@ -343,8 +347,8 @@ toolbox version
 ```bash
 go test ./...
 go vet ./...
-go build -ldflags "-X main.version=1.3.0" -o dist/toolbox .
-./build.sh 1.3.0        # 生成 dist/toolbox_1.3.0_linux_{amd64,arm64}.tar.gz 与 checksums.txt
+go build -ldflags "-X main.version=1.3.1" -o dist/toolbox .
+./build.sh 1.3.1        # 生成 dist/toolbox_1.3.1_linux_{amd64,arm64}.tar.gz 与 checksums.txt
 ```
 
 本地不安装 systemd 服务调试面板：

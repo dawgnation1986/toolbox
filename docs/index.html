@@ -241,7 +241,7 @@
     <section class="hero">
       <div class="wrap">
         <div>
-          <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Go 单文件 · v1.3.0 · 19 项运维功能</span>
+          <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Go 单文件 · v1.3.1 · 19 项运维功能</span>
           <h1>云服务器工具箱，<br><em>一条 curl</em> 就装好。</h1>
           <p class="hero-lead">Miyuku Toolbox 把实时监控、文件管理、Docker 容器、Cron 计划任务、系统巡检、防火墙放行、进程管理、Web SSH 终端和自动更新装进一个静态二进制文件。安装后在 SSH 运行 <code>sudo toolbox</code> 打开 19 项数字菜单；Web 管理面板默认关闭，在菜单里初始化时可用默认配置一键开启，自动生成随机密码并尽量自动放行端口。</p>
           <div class="cmd-box">
@@ -318,8 +318,8 @@
           </article>
           <article class="feature">
             <span class="f-icon"><svg class="icon"><use href="#ic-procs"/></svg></span>
-            <h3>文件管理器</h3>
-            <p>浏览目录、在线编辑并原子保存文本、图片预览、流式上传下载、新建、重命名、修改权限与递归删除；保护顶层系统目录，文本 2 MiB 上限、上传 200 MiB 上限。</p>
+            <h3>文件管理器 + Monaco 编辑器</h3>
+            <p>内置 VS Code 同款 Monaco 编辑器，支持 60+ 语言语法高亮、智能补全、行号、代码折叠、缩略图、多光标、查找替换、格式化与 Ctrl+S 保存；浏览目录、图片预览、流式上传下载、新建、重命名、修改权限与递归删除一应俱全。</p>
           </article>
           <article class="feature">
             <span class="f-icon"><svg class="icon"><use href="#ic-server"/></svg></span>
@@ -375,7 +375,7 @@
         <div class="sec-head">
           <p class="kicker">Interface</p>
           <h2>终端菜单和 Web 面板，都清爽好用</h2>
-          <p>SSH 里运行 <code>sudo toolbox</code> 进入 19 项终端数字菜单；Web 面板有 14 个导航页和 9 个运维工具标签页，新增实时监控、文件管理、Docker 容器与计划任务，白色为主、蓝色点缀的扁平设计；原生 HTML / CSS / JS 与 xterm.js 本地内嵌进二进制，没有构建步骤和外部 CDN。</p>
+          <p>SSH 里运行 <code>sudo toolbox</code> 进入 19 项终端数字菜单；Web 面板有 14 个导航页和 9 个运维工具标签页，新增实时监控、文件管理、Docker 容器与计划任务，白色为主、蓝色点缀的扁平设计；原生 HTML / CSS / JS、Monaco Editor 与 xterm.js 本地内嵌进二进制，没有构建步骤和外部 CDN。</p>
         </div>
         <div class="gallery">
           <figure class="gallery-item wide">
@@ -393,6 +393,10 @@
           <figure class="gallery-item crop">
             <img src="screenshots/files.png" width="1440" height="1000" alt="文件管理页：目录浏览、路径面包屑、筛选与在线编辑入口">
             <figcaption><strong>文件管理器</strong><span>在线编辑 · 上传下载 · 权限与删除</span></figcaption>
+          </figure>
+          <figure class="gallery-item wide">
+            <img src="screenshots/editor.png" width="1440" height="1000" alt="Monaco 代码编辑器：深色主题、语法高亮、行号、代码缩略图、状态栏与格式化保存按钮">
+            <figcaption><strong>Monaco 代码编辑器 · VS Code 内核</strong><span>语法高亮 · 智能补全 · 多光标 · 查找替换 · 格式化 · Ctrl+S 保存</span></figcaption>
           </figure>
           <figure class="gallery-item crop">
             <img src="screenshots/docker.png" width="1440" height="1000" alt="Docker 容器页：容器列表、状态操作、日志与本地镜像">
@@ -512,7 +516,7 @@
             <li><b>前端</b><span>原生 HTML / CSS / JS + xterm.js（本地内嵌）· <code>embed</code> 内嵌 · 无构建步骤与外部 CDN</span></li>
             <li><b>界面</b><span>19 项终端数字菜单 + Web 14 个导航页 / 9 个运维工具标签页（白色主色、蓝色点缀、扁平化设计；响应式侧栏与可横向滚动表格）</span></li>
             <li><b>规范</b><span>参考 GoogleChrome/modern-web-guidance：原生表单 autocomplete、<code>&lt;dialog&gt;</code>、<code>popover="manual"</code> 通知、容器与网格布局</span></li>
-            <li><b>部署</b><span>systemd 服务 + 自动更新 timer · 配置权限 0600 · 支持 Linux amd64 / arm64 · 当前版本 v1.3.0</span></li>
+            <li><b>部署</b><span>systemd 服务 + 自动更新 timer · 配置权限 0600 · 支持 Linux amd64 / arm64 · 当前版本 v1.3.1</span></li>
           </ul>
           <p class="stack-note">仓库：<a href="https://github.com/dawgnation1986/toolbox" rel="noopener">github.com/dawgnation1986/toolbox</a><br>发布包：<a href="https://github.com/dawgnation1986/toolbox/releases" rel="noopener">Releases</a> · 许可证：MIT</p>
         </aside>

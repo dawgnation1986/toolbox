@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/style.css">
   <script src="/xterm.js" defer></script>
   <script src="/addon-fit.js" defer></script>
+  <script src="/monaco/vs/loader.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -829,13 +830,28 @@
   <dialog id="file-editor-dialog" class="confirm-dialog proc-dialog proc-dialog-wide file-editor-dialog" aria-labelledby="file-editor-title">
     <form id="file-editor-form">
       <div class="dialog-title-row">
-        <h1 id="file-editor-title">编辑文件</h1>
+        <div class="file-editor-heading">
+          <h1 id="file-editor-title">编辑文件</h1>
+          <span class="file-editor-badge">Monaco · VS Code 内核</span>
+        </div>
         <button type="button" class="icon-btn" id="file-editor-close" aria-label="关闭编辑器"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
       <p class="muted file-editor-meta" id="file-editor-meta">—</p>
-      <textarea id="file-editor-content" class="file-editor-textarea" rows="20" spellcheck="false" autocomplete="off" required></textarea>
+      <div id="file-editor-shell" class="file-editor-shell" hidden>
+        <div id="file-editor-monaco" class="file-editor-monaco" aria-label="代码编辑器"></div>
+        <div class="file-editor-status" aria-hidden="true">
+          <span id="file-editor-status-pos">Ln 1, Col 1</span>
+          <span id="file-editor-status-lang">Plain Text</span>
+          <span class="file-editor-status-spacer"></span>
+          <span id="file-editor-status-hint">Ctrl+S 保存 · Ctrl+F 查找 · Shift+Alt+F 格式化</span>
+          <span>UTF-8</span>
+        </div>
+      </div>
+      <p class="file-editor-loading" id="file-editor-loading" hidden>正在加载 Monaco 编辑器…</p>
+      <textarea id="file-editor-content" class="file-editor-textarea" rows="20" spellcheck="false" autocomplete="off"></textarea>
       <p class="form-error" id="file-editor-error" role="alert" hidden></p>
-      <div class="dialog-actions">
+      <div class="dialog-actions file-editor-actions">
+        <button type="button" class="btn btn-outline" id="file-editor-format" title="Shift+Alt+F">格式化</button>
         <button type="button" class="btn btn-outline" id="file-editor-download"><svg class="icon"><use href="#i-download"/></svg>下载原文件</button>
         <button type="button" class="btn btn-outline" id="file-editor-cancel">取消</button>
         <button type="submit" class="btn btn-primary" id="file-editor-save">保存文件</button>

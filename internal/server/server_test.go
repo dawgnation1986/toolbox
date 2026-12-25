@@ -3,9 +3,11 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/dawgnation1986/toolbox/internal/auth"
@@ -157,5 +159,42 @@ func TestSecurityHeadersAndStatic(t *testing.T) {
 	}
 	if resp.Header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("index cache-control = %q", resp.Header.Get("Cache-Control"))
+	}
+}
+
+func TestMonacoStaticAssetsAndCSP(t *testing.T) {
+	ts := newTestServer(t)
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/monaco/vs/loader.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("monaco loader status = %d, want 200", resp.StatusCode)
+	}
+	if !strings.Contains(resp.Header.Get("Content-Type"), "text/javascript") {
+		t.Fatalf("monaco loader content-type = %q", resp.Header.Get("Content-Type"))
+	}
+	if len(body) == 0 {
+		t.Fatal("monaco loader body is empty")
+	}
+	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "worker-src 'self' blob:") {
+		t.Fatalf("CSP missing worker-src blob allowance: %q", csp)
+	}
+
+	indexResp, err := http.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	indexBody, _ := io.ReadAll(indexResp.Body)
+	indexResp.Body.Close()
+	if !strings.Contains(string(indexBody), "/monaco/vs/loader.js") {
+		t.Fatal("index page does not reference Monaco loader")
+	}
+	if !strings.Contains(string(indexBody), "file-editor-monaco") {
+		t.Fatal("index page does not contain Monaco editor container")
 	}
 }
