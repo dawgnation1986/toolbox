@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-VERSION="${1:-1.2.2}"
+VERSION="${1:-1.3.0}"
 cd "$(dirname "$0")"
 rm -rf dist
 mkdir -p dist

@@ -83,6 +83,12 @@ func main() {
 		err = cmdUpdate(os.Args[2:])
 	case "autoupdate":
 		err = cmdAutoUpdate(os.Args[2:])
+	case "monitor":
+		err = cmdMonitor(os.Args[2:])
+	case "docker":
+		err = cmdDocker(os.Args[2:])
+	case "task":
+		err = cmdTask(os.Args[2:])
 	case "panel":
 		if len(os.Args) == 2 {
 			err = runMenu(true)
@@ -122,6 +128,9 @@ func usage() {
   largefiles [目录] [--min-mb 50]    查找大文件
   services [list|start|stop|restart|enable|disable] [服务]  systemd 服务管理
   logs [--lines 80]                 查看系统错误日志
+  monitor [--watch] [--json]        实时监控（CPU / 内存 / 网络 / 磁盘；--watch 每秒刷新）
+  docker [ps|images|start|stop|restart|pause|unpause|kill|rm|logs|pull|prune]  Docker 容器与镜像管理
+  task <list|add|enable|disable|delete|run|log|status>  Cron 计划任务管理（add 支持 --name/--schedule/--command/--workdir）
   speed [--size 10]                 网络测速
   sshaudit                          SSH 安全审计
   siteenv                            建站环境 / 宝塔 / 1Panel 检测

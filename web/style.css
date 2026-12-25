@@ -430,8 +430,13 @@ code {
 
 .nav {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
 }
 
 .nav-item {
@@ -2475,4 +2480,538 @@ th.num {
     height: 55vh;
     min-height: 300px;
   }
+}
+
+/* ---------- v1.3.0: Monitor / Files / Docker / Tasks ---------- */
+
+.card-head-wrap {
+  flex-wrap: wrap;
+}
+
+.view > .result-banner,
+.view > .card + .result-banner {
+  margin-bottom: 14px;
+}
+
+/* 实时监控 */
+.monitor-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+}
+
+.monitor-bar-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 13px;
+}
+
+.monitor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.monitor-card {
+  padding: 18px 18px 14px;
+}
+
+.monitor-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.monitor-head h3 {
+  margin: 0 0 3px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.monitor-head p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.monitor-value {
+  flex: none;
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.monitor-net-values {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex: none;
+}
+
+.monitor-net-values .monitor-value {
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.monitor-value.net-rx {
+  color: #0284c7;
+}
+
+.monitor-value.net-tx {
+  color: #059669;
+}
+
+.monitor-chart-wrap {
+  height: 150px;
+  margin: 10px 0 8px;
+}
+
+.monitor-chart-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 150px;
+}
+
+.monitor-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12.5px;
+}
+
+.monitor-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.monitor-key::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.monitor-key.key-blue { color: #2563eb; }
+.monitor-key.key-purple { color: #7c3aed; }
+.monitor-key.key-sky { color: #0284c7; }
+.monitor-key.key-green { color: #059669; }
+.monitor-key.key-amber { color: #d97706; }
+
+/* 文件管理 */
+.files-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.files-toolbar {
+  justify-content: flex-end;
+}
+
+.files-path-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin: 2px 0 8px;
+}
+
+.files-path-form {
+  display: flex;
+  flex: 1 1 360px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.files-path-form input {
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.files-filter-box {
+  flex: 0 1 230px;
+  min-width: 150px;
+}
+
+.files-filter-box input {
+  width: 100%;
+}
+
+.check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-2);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.check-inline input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+
+.files-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.crumb-btn {
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--blue);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.crumb-btn:hover {
+  background: var(--blue-50);
+}
+
+.crumb-sep {
+  color: #9aa8bd;
+  font-family: var(--mono);
+}
+
+.crumb-current {
+  padding: 4px 6px;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+#files-result {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.files-table {
+  min-width: 860px;
+}
+
+.files-table td {
+  white-space: nowrap;
+}
+
+.files-table td:first-child {
+  white-space: normal;
+}
+
+.file-name-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.file-name-btn:hover {
+  color: var(--blue);
+}
+
+.file-type-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--muted);
+}
+
+.file-type-icon.dir {
+  color: var(--blue);
+}
+
+.file-symlink-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.file-mode {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.file-actions,
+.docker-actions,
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.file-actions .btn,
+.docker-actions .btn,
+.task-actions .btn {
+  height: 30px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.btn-ghost-danger {
+  border-color: #f3c4c4;
+  background: #fff;
+  color: var(--danger);
+}
+
+.btn-ghost-danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* Docker */
+#docker-result {
+  margin-bottom: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.docker-table,
+.tasks-table {
+  min-width: 1120px;
+}
+
+.docker-name strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.docker-name small,
+.task-name small {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.docker-image {
+  max-width: 240px;
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.docker-ports {
+  max-width: 220px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.docker-status-cell {
+  min-width: 128px;
+}
+
+.docker-status-cell small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  max-width: 220px;
+  white-space: normal;
+}
+
+/* 计划任务 */
+#tasks-cron-banner {
+  line-height: 1.55;
+}
+
+#tasks-result {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.task-name strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.task-schedule-desc {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.task-cmd {
+  display: inline-block;
+  max-width: 230px;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.task-last-time {
+  display: block;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-last-status {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.task-last-status.ok { color: var(--ok); }
+.task-last-status.fail { color: var(--danger); }
+.task-last-status.timeout { color: var(--warn); }
+
+.task-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+}
+
+.task-enabled-check {
+  margin: 0 0 10px;
+}
+
+.proc-dialog select {
+  height: 44px;
+}
+
+/* 文件编辑器 / 预览 */
+.file-editor-dialog {
+  width: min(900px, calc(100vw - 32px));
+}
+
+.file-editor-meta {
+  margin: 0 0 10px !important;
+  color: var(--muted) !important;
+  font-size: 12.5px !important;
+  overflow-wrap: anywhere;
+}
+
+.proc-dialog textarea.file-editor-textarea {
+  min-height: 360px;
+  max-height: 58vh;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  tab-size: 2;
+}
+
+.file-preview-wrap {
+  display: grid;
+  place-items: center;
+  max-height: 62vh;
+  margin: 10px 0 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #f8fafd;
+}
+
+.file-preview-wrap img {
+  display: block;
+  max-width: 100%;
+  max-height: 56vh;
+  border-radius: 6px;
+}
+
+#docker-log-dialog .log-pre,
+#task-log-dialog .log-pre {
+  max-height: 52vh;
+  margin-top: 8px;
+  background: #0b1220;
+  border-color: #1e293b;
+  color: #dbeafe;
+}
+
+@media (max-width: 900px) {
+  .monitor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .files-toolbar {
+    width: 100%;
+  }
+
+  .files-toolbar .btn {
+    flex: 1 1 auto;
+  }
+
+  .files-path-form {
+    flex: 1 1 100%;
+  }
+
+  .files-filter-box {
+    flex: 1 1 100%;
+  }
+
+  .monitor-value {
+    font-size: 24px;
+  }
+
+  .monitor-chart-wrap {
+    height: 130px;
+  }
+
+  .monitor-chart-wrap canvas {
+    height: 130px;
+  }
+}
+
+.badge-off {
+  background: #eef2f8;
+  color: var(--muted);
 }

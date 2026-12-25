@@ -90,6 +90,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/tools/tcp", s.authed(s.handleTCP))
 	s.mux.HandleFunc("POST /api/tools/http", s.authed(s.handleHTTP))
 	s.routesOps()
+	s.routesAdvanced()
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -165,12 +166,16 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 }
 
 func decodeBody(w http.ResponseWriter, r *http.Request, dst any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	return decodeBodyMax(w, r, dst, 1<<20)
+}
+
+func decodeBodyMax(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	if ct := r.Header.Get("Content-Type"); ct != "" && !strings.HasPrefix(ct, "application/json") {
 		return errors.New("请求必须使用 application/json")
 	}
 	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
-		return errors.New("请求内容格式不正确")
+		return errors.New("请求内容格式不正确或超过大小限制")
 	}
 	return nil
 }

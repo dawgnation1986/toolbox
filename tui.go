@@ -253,10 +253,13 @@ func (t *tui) mainMenu() error {
 		t.item("13", "备份与恢复", "")
 		t.item("14", "检查更新与自动更新", t.c(ansiDim, "当前 "+version))
 		t.item("15", "Web 管理面板（初始化 / 开启 / 关闭）", panelTag)
-		t.item("16", "帮助与关于", "")
+		t.item("16", "实时监控（CPU / 内存 / 网络 / 磁盘动态刷新）", t.c(ansiGreen, "[新]"))
+		t.item("17", "Docker 容器管理（启停 / 日志 / 镜像 / 清理）", t.c(ansiGreen, "[新]"))
+		t.item("18", "计划任务（Cron 定时执行 / 日志 / 手动运行）", t.c(ansiGreen, "[新]"))
+		t.item("19", "帮助与关于", "")
 		t.item("0", "退出", "")
 		fmt.Fprintln(t.out)
-		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-16]"), "", "")
+		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-19]"), "", "")
 		if err != nil {
 			return eofOK(err)
 		}
@@ -322,13 +325,25 @@ func (t *tui) mainMenu() error {
 				return eofOK(err)
 			}
 		case "16":
+			if err := t.monitorMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "17":
+			if err := t.dockerMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "18":
+			if err := t.tasksMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "19":
 			if err := t.showHelp(); err != nil {
 				return eofOK(err)
 			}
 		case "0":
 			return nil
 		default:
-			t.printErr(errors.New("无效选项，请输入 0-16 之间的数字"))
+			t.printErr(errors.New("无效选项，请输入 0-19 之间的数字"))
 			t.pause()
 		}
 	}

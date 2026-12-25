@@ -15,6 +15,27 @@ const state = {
   toolsTab: 'disk',
   services: [],
   updateData: null,
+  monitor: {
+    es: null,
+    paused: false,
+    active: false,
+    last: null,
+    maxPoints: 90,
+    history: { cpu: [], mem: [], disk: [], rx: [], tx: [] },
+  },
+  files: {
+    path: '/',
+    parent: '',
+    entries: [],
+    hidden: false,
+    truncated: false,
+    filter: '',
+    editingPath: '',
+    previewPath: '',
+    promptResolve: null,
+  },
+  docker: { data: null, logsId: '', logsName: '' },
+  tasks: { list: [], cron: null, runningId: '', logsId: '', logsName: '' },
   ssh: {
     ws: null,
     term: null,
@@ -30,7 +51,11 @@ const state = {
 
 const ROUTES = {
   overview: { title: '概览', sub: '服务器运行状态一览' },
+  monitor: { title: '实时监控', sub: 'CPU、内存、网络与磁盘曲线每秒刷新' },
   system: { title: '系统信息', sub: '硬件、磁盘与网络接口详情' },
+  files: { title: '文件管理', sub: '浏览目录、在线编辑文本、上传下载与修改权限' },
+  docker: { title: 'Docker 容器', sub: '管理容器启停、日志、镜像拉取与清理' },
+  tasks: { title: '计划任务', sub: '按 cron 表达式定时执行 Shell 命令并保留日志' },
   checkup: { title: '系统巡检', sub: '自动评分并列出需要关注的问题' },
   firewall: { title: '防火墙放行', sub: '自动放行本机端口，并定位面板与云厂商放行位置' },
   network: { title: '网络诊断', sub: 'DNS、端口连通性、HTTP / SSL 与测速' },
@@ -108,20 +133,31 @@ async function api(path, options = {}) {
     init.body = JSON.stringify(options.body);
   }
   if (method !== 'GET' && state.csrf) headers['X-CSRF-Token'] = state.csrf;
-  let res;
+  let timer = null;
+  if (options.timeout) {
+    const ctrl = new AbortController();
+    init.signal = ctrl.signal;
+    timer = setTimeout(() => ctrl.abort(), options.timeout);
+  }
   try {
-    res = await fetch(path, init);
-  } catch (_) {
-    throw new Error('无法连接到服务器，请检查网络或面板服务状态');
+    let res;
+    try {
+      res = await fetch(path, init);
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw new Error('请求超时，请稍后重试');
+      throw new Error('无法连接到服务器，请检查网络或面板服务状态');
+    }
+    let data = null;
+    try { data = await res.json(); } catch (_) { /* ignore */ }
+    if (!res.ok) {
+      const err = new Error((data && data.error) || `请求失败（HTTP ${res.status}）`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  let data = null;
-  try { data = await res.json(); } catch (_) { /* ignore */ }
-  if (!res.ok) {
-    const err = new Error((data && data.error) || `请求失败（HTTP ${res.status}）`);
-    err.status = res.status;
-    throw err;
-  }
-  return data;
 }
 
 function handleAuthError(ex) {
@@ -228,6 +264,7 @@ async function copyText(text) {
 
 function showLogin(message) {
   disconnectSSH(true);
+  stopMonitor();
   state.csrf = '';
   state.username = '';
   state.overview = null;
@@ -316,6 +353,7 @@ async function onLoginSubmit(event) {
 
 async function onLogout() {
   disconnectSSH(true);
+  stopMonitor();
   try {
     await api('/api/logout', { method: 'POST', body: {} });
   } catch (ex) {
@@ -336,6 +374,7 @@ function routeFromHash() {
   const prevRoute = state.route;
   state.route = route;
   if (prevRoute === 'ssh' && route !== 'ssh') disconnectSSH(true);
+  if (prevRoute === 'monitor' && route !== 'monitor') stopMonitor();
   $$('.view').forEach((v) => { v.hidden = v.dataset.view !== route; });
   $$('.nav-item').forEach((a) => {
     if (a.dataset.route === route) a.setAttribute('aria-current', 'page');
@@ -351,7 +390,11 @@ function routeFromHash() {
 function loadRoute(route) {
   switch (route) {
     case 'overview': loadOverview(); break;
+    case 'monitor': startMonitor(); break;
     case 'system': loadSystem(); break;
+    case 'files': loadFiles(state.files.path || '/'); break;
+    case 'docker': loadDocker(); break;
+    case 'tasks': loadTasks(); break;
     case 'checkup': loadCheckup(); break;
     case 'firewall': loadFirewall(); break;
     case 'ports': loadPorts(); break;
@@ -472,7 +515,11 @@ async function refreshCurrent() {
   try {
     switch (state.route) {
       case 'overview': await loadOverview(); break;
+      case 'monitor': startMonitor(); break;
       case 'system': await loadSystem(); break;
+      case 'files': await loadFiles(state.files.path || '/'); break;
+      case 'docker': await loadDocker(); break;
+      case 'tasks': await loadTasks(); break;
       case 'checkup': await loadCheckup(); break;
       case 'firewall': await loadFirewall(); break;
       case 'ports': await loadPorts(); break;
@@ -2056,6 +2103,8 @@ function bindEvents() {
       switchToolTab(tabs[next].dataset.tab);
     });
   });
+
+  bindAdvancedEvents();
 }
 
 async function init() {
@@ -2075,3 +2124,1245 @@ async function init() {
 }
 
 document.addEventListener('DOMContentLoaded', init);
+/* ---------- v1.3.0: 实时监控 / 文件管理 / Docker / 计划任务 ---------- */
+
+function bindAdvancedEvents() {
+  // 实时监控
+  $('#monitor-toggle-btn').addEventListener('click', toggleMonitor);
+  let monitorResizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (monitorResizeTimer) clearTimeout(monitorResizeTimer);
+    monitorResizeTimer = setTimeout(() => {
+      if (state.route === 'monitor') renderMonitor();
+    }, 120);
+  });
+
+  // 文件管理
+  $('#files-refresh-btn').addEventListener('click', () => loadFiles(state.files.path || '/'));
+  $('#files-up-btn').addEventListener('click', () => { if (state.files.parent) loadFiles(state.files.parent); });
+  $('#files-path-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const value = $('#files-path-input').value.trim();
+    loadFiles(value || '/');
+  });
+  $('#files-hidden-toggle').addEventListener('change', (event) => {
+    state.files.hidden = event.target.checked;
+    loadFiles(state.files.path || '/');
+  });
+  $('#files-filter').addEventListener('input', (event) => {
+    state.files.filter = event.target.value;
+    renderFiles();
+  });
+  $('#files-mkdir-btn').addEventListener('click', () => onFileMkdir());
+  $('#files-newfile-btn').addEventListener('click', () => onFileNewFile());
+  $('#files-upload-btn').addEventListener('click', () => $('#files-upload-input').click());
+  $('#files-upload-input').addEventListener('change', (event) => {
+    const files = Array.from(event.target.files || []);
+    if (files.length) uploadSelectedFiles(files);
+    event.target.value = '';
+  });
+  $('#files-body').addEventListener('click', onFilesTableClick);
+  $('#files-breadcrumb').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-crumb]');
+    if (btn) loadFiles(btn.dataset.crumb || '/');
+  });
+  $('#file-prompt-cancel').addEventListener('click', () => { const dlg = $('#file-prompt-dialog'); if (dlg.open) dlg.close('cancel'); });
+  $('#file-prompt-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.checkValidity()) { form.reportValidity(); return; }
+    const dlg = $('#file-prompt-dialog');
+    dlg.close('submit');
+  });
+  $('#file-prompt-dialog').addEventListener('close', () => {
+    const resolve = state.files.promptResolve;
+    state.files.promptResolve = null;
+    if (!resolve) return;
+    const dlg = $('#file-prompt-dialog');
+    resolve(dlg.returnValue === 'submit' ? $('#file-prompt-input').value.trim() : null);
+  });
+  $('#file-editor-form').addEventListener('submit', onFileEditorSubmit);
+  $('#file-editor-close').addEventListener('click', () => closeDialog('#file-editor-dialog'));
+  $('#file-editor-cancel').addEventListener('click', () => closeDialog('#file-editor-dialog'));
+  $('#file-editor-download').addEventListener('click', () => { if (state.files.editingPath) downloadFilePath(state.files.editingPath); });
+  $('#file-editor-content').addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      $('#file-editor-form').requestSubmit();
+    }
+  });
+  $('#file-editor-dialog').addEventListener('close', () => {
+    state.files.editingPath = '';
+    showFormError('#file-editor-error', '');
+  });
+  $('#file-preview-close').addEventListener('click', () => closeDialog('#file-preview-dialog'));
+  $('#file-preview-done').addEventListener('click', () => closeDialog('#file-preview-dialog'));
+  $('#file-preview-download').addEventListener('click', () => { if (state.files.previewPath) downloadFilePath(state.files.previewPath); });
+  $('#file-preview-dialog').addEventListener('close', () => {
+    state.files.previewPath = '';
+    const img = $('#file-preview-img');
+    if (img) img.removeAttribute('src');
+  });
+
+  // Docker
+  $('#docker-retry-btn').addEventListener('click', loadDocker);
+  $('#docker-refresh-btn').addEventListener('click', loadDocker);
+  $('#docker-pull-btn').addEventListener('click', onDockerPull);
+  $('#docker-prune-containers-btn').addEventListener('click', () => onDockerPrune('containers'));
+  $('#docker-prune-images-btn').addEventListener('click', () => onDockerPrune('images'));
+  $('#docker-containers-body').addEventListener('click', onDockerTableClick);
+  $('#docker-log-close').addEventListener('click', () => closeDialog('#docker-log-dialog'));
+  $('#docker-log-done').addEventListener('click', () => closeDialog('#docker-log-dialog'));
+  $('#docker-log-refresh').addEventListener('click', loadDockerLogs);
+
+  // 计划任务
+  $('#tasks-refresh-btn').addEventListener('click', loadTasks);
+  $('#task-create-btn').addEventListener('click', () => openTaskDialog(null));
+  $('#tasks-body').addEventListener('click', onTasksTableClick);
+  $('#task-edit-close').addEventListener('click', () => closeDialog('#task-edit-dialog'));
+  $('#task-edit-cancel').addEventListener('click', () => closeDialog('#task-edit-dialog'));
+  $('#task-edit-form').addEventListener('submit', onTaskSaveSubmit);
+  $('#task-edit-preset').addEventListener('change', (event) => {
+    const val = event.target.value;
+    if (val !== 'custom') $('#task-edit-schedule').value = val;
+  });
+  $('#task-edit-schedule').addEventListener('input', (event) => {
+    const val = event.target.value.trim();
+    const preset = $('#task-edit-preset');
+    const exists = Array.from(preset.options).some((o) => o.value !== 'custom' && o.value === val);
+    preset.value = exists ? val : 'custom';
+  });
+  $('#task-log-close').addEventListener('click', () => closeDialog('#task-log-dialog'));
+  $('#task-log-done').addEventListener('click', () => closeDialog('#task-log-dialog'));
+  $('#task-log-refresh').addEventListener('click', loadTaskLogContent);
+}
+
+/* ---------- 实时监控 ---------- */
+
+function setMonitorStatus(text, cls) {
+  const el = $('#monitor-status');
+  if (!el) return;
+  el.textContent = text;
+  el.className = `badge${cls ? ' ' + cls : ''}`;
+}
+
+function stopMonitor() {
+  const m = state.monitor;
+  if (!m) return;
+  m.active = false;
+  if (m.es) { try { m.es.close(); } catch (_) { /* ignore */ } m.es = null; }
+  if (m.retryTimer) { clearTimeout(m.retryTimer); m.retryTimer = null; }
+  if (m.pollTimer) { clearInterval(m.pollTimer); m.pollTimer = null; }
+  const btn = $('#monitor-toggle-btn');
+  if (btn) btn.innerHTML = '<svg class="icon"><use href="#i-pause"/></svg>暂停';
+  if (state.route !== 'monitor') setMonitorStatus('未连接', '');
+}
+
+function startMonitor() {
+  const m = state.monitor;
+  if (m.es) { try { m.es.close(); } catch (_) { /* ignore */ } m.es = null; }
+  if (m.retryTimer) { clearTimeout(m.retryTimer); m.retryTimer = null; }
+  if (m.pollTimer) { clearInterval(m.pollTimer); m.pollTimer = null; }
+  m.paused = false;
+  m.active = true;
+  m.last = null;
+  m.history = { cpu: [], mem: [], disk: [], rx: [], tx: [] };
+  const btn = $('#monitor-toggle-btn');
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = '<svg class="icon"><use href="#i-pause"/></svg>暂停';
+  }
+  const upd = $('#monitor-updated');
+  if (upd) upd.textContent = '等待数据…';
+  const host = $('#monitor-host');
+  if (host) host.textContent = '';
+  setMonitorStatus('连接中…', '');
+  renderMonitor();
+  connectMonitorStream();
+}
+
+function connectMonitorStream() {
+  const m = state.monitor;
+  if (m.es) { try { m.es.close(); } catch (_) { /* ignore */ } m.es = null; }
+  if (!m.active) return;
+  if (typeof window.EventSource !== 'function') {
+    const poll = async () => {
+      if (!m.active || state.route !== 'monitor') return;
+      try {
+        const d = await api('/api/monitor');
+        pushMonitor(d);
+        setMonitorStatus('实时连接', 'badge-ok');
+      } catch (ex) {
+        if (handleAuthError(ex)) { stopMonitor(); return; }
+        setMonitorStatus('连接中断', 'badge-warn');
+      }
+    };
+    poll();
+    m.pollTimer = setInterval(poll, 1000);
+    return;
+  }
+  const es = new EventSource('/api/monitor/stream');
+  m.es = es;
+  es.onopen = () => {
+    if (m.es !== es || !m.active) return;
+    setMonitorStatus('实时连接', 'badge-ok');
+  };
+  es.onerror = () => {
+    if (m.es !== es || !m.active) return;
+    setMonitorStatus('重连中…', 'badge-warn');
+  };
+  es.addEventListener('metrics', (event) => {
+    if (m.es !== es || !m.active || state.route !== 'monitor') return;
+    let data = null;
+    try { data = JSON.parse(event.data); } catch (_) { return; }
+    setMonitorStatus('实时连接', 'badge-ok');
+    pushMonitor(data);
+  });
+}
+
+function toggleMonitor() {
+  const m = state.monitor;
+  if (!m.active) {
+    startMonitor();
+    return;
+  }
+  m.paused = true;
+  m.active = false;
+  if (m.es) { try { m.es.close(); } catch (_) { /* ignore */ } m.es = null; }
+  if (m.retryTimer) { clearTimeout(m.retryTimer); m.retryTimer = null; }
+  if (m.pollTimer) { clearInterval(m.pollTimer); m.pollTimer = null; }
+  setMonitorStatus('已暂停', 'badge-warn');
+  const btn = $('#monitor-toggle-btn');
+  if (btn) btn.innerHTML = '<svg class="icon"><use href="#i-play"/></svg>继续';
+}
+
+function pushMonitor(data) {
+  if (!data) return;
+  const m = state.monitor;
+  m.last = data;
+  const h = m.history;
+  const push = (arr, val) => {
+    arr.push(Number(val) || 0);
+    while (arr.length > m.maxPoints) arr.shift();
+  };
+  push(h.cpu, data.cpu_percent);
+  push(h.mem, data.memory ? data.memory.percent : 0);
+  push(h.disk, data.disk ? data.disk.percent : 0);
+  push(h.rx, data.net ? data.net.rx_rate : 0);
+  push(h.tx, data.net ? data.net.tx_rate : 0);
+  renderMonitor();
+}
+
+function renderMonitor() {
+  const m = state.monitor;
+  const h = m.history;
+  const d = m.last;
+  if (!d) {
+    drawMonitorChart('monitor-cpu-chart', [{ values: h.cpu, color: '#2563eb', fill: 'rgba(37,99,235,0.18)' }], 100);
+    drawMonitorChart('monitor-mem-chart', [{ values: h.mem, color: '#7c3aed', fill: 'rgba(124,58,237,0.16)' }], 100);
+    drawMonitorChart('monitor-net-chart', [
+      { values: h.rx, color: '#0284c7', fill: 'rgba(2,132,199,0.12)' },
+      { values: h.tx, color: '#059669', fill: 'rgba(5,150,105,0.10)' },
+    ], 0);
+    drawMonitorChart('monitor-disk-chart', [{ values: h.disk, color: '#d97706', fill: 'rgba(217,119,6,0.16)' }], 100);
+    return;
+  }
+  const setText = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+  setText('#monitor-cpu-value', `${(Number(d.cpu_percent) || 0).toFixed(1)}%`);
+  setText('#monitor-cpu-sub', `${d.cores} 核 · 1/5/15 分钟负载 ${Number(d.load1).toFixed(2)} / ${Number(d.load5).toFixed(2)} / ${Number(d.load15).toFixed(2)}`);
+  setText('#monitor-load', `最近 1 分钟负载 ${Number(d.load1).toFixed(2)}`);
+
+  const mem = d.memory || {};
+  const swap = d.swap || {};
+  setText('#monitor-mem-value', `${(Number(mem.percent) || 0).toFixed(1)}%`);
+  setText('#monitor-mem-sub', `已用 ${fmtBytes(mem.used)} / 总计 ${fmtBytes(mem.total)} · 可用 ${fmtBytes(mem.available)}`);
+  const swapText = Number(swap.total) > 0
+    ? `交换分区 ${fmtBytes(swap.used)} / ${fmtBytes(swap.total)}（${(Number(swap.percent) || 0).toFixed(1)}%）`
+    : '交换分区未启用';
+  setText('#monitor-swap', swapText);
+
+  const net = d.net || {};
+  setText('#monitor-rx-value', `↓ ${fmtBytes(net.rx_rate)}/s`);
+  setText('#monitor-tx-value', `↑ ${fmtBytes(net.tx_rate)}/s`);
+  setText('#monitor-net-sub', '全机网卡合计 · 1 秒实时速率');
+  setText('#monitor-net-total', `累计接收 ${fmtBytes(net.rx_bytes)} · 累计发送 ${fmtBytes(net.tx_bytes)}`);
+
+  const disk = d.disk || {};
+  setText('#monitor-disk-value', `${(Number(disk.percent) || 0).toFixed(1)}%`);
+  setText('#monitor-disk-sub', `挂载点 / · 总量 ${fmtBytes(disk.total)}`);
+  setText('#monitor-disk-total', `已用 ${fmtBytes(disk.used)} · 可用 ${fmtBytes(disk.free)}`);
+  setText('#monitor-updated', `数据时间 ${d.time || '—'}`);
+  setText('#monitor-host', d.hostname ? `主机 ${d.hostname}` : '');
+
+  const stats = [
+    ['主机名', d.hostname || '—'],
+    ['运行时间', fmtDuration(d.uptime_seconds)],
+    ['CPU 核心', `${d.cores} 核`],
+    ['1 分钟负载', Number(d.load1).toFixed(2)],
+    ['可用内存', fmtBytes(mem.available)],
+    ['根分区可用', fmtBytes(disk.free)],
+  ];
+  const host = $('#monitor-stats');
+  if (host) {
+    host.innerHTML = stats.map(([label, value]) => `<div class="mini-stat"><small>${esc(label)}</small><strong>${esc(value)}</strong></div>`).join('');
+  }
+
+  drawMonitorChart('monitor-cpu-chart', [{ values: h.cpu, color: '#2563eb', fill: 'rgba(37,99,235,0.18)' }], 100);
+  drawMonitorChart('monitor-mem-chart', [{ values: h.mem, color: '#7c3aed', fill: 'rgba(124,58,237,0.16)' }], 100);
+  drawMonitorChart('monitor-net-chart', [
+    { values: h.rx, color: '#0284c7', fill: 'rgba(2,132,199,0.12)' },
+    { values: h.tx, color: '#059669', fill: 'rgba(5,150,105,0.10)' },
+  ], 0);
+  drawMonitorChart('monitor-disk-chart', [{ values: h.disk, color: '#d97706', fill: 'rgba(217,119,6,0.16)' }], 100);
+}
+
+function niceChartMax(v) {
+  if (!(v > 0)) return 1024;
+  if (v <= 1024) return 1024;
+  const pow = Math.pow(1024, Math.floor(Math.log(v) / Math.log(1024)));
+  const n = v / pow;
+  let nice = 10;
+  if (n <= 1) nice = 1;
+  else if (n <= 2) nice = 2;
+  else if (n <= 5) nice = 5;
+  return nice * pow;
+}
+
+function drawMonitorChart(canvasId, series, fixedMax) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 10) return;
+  const w = rect.width;
+  const h = rect.height || 150;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const bw = Math.round(w * dpr);
+  const bh = Math.round(h * dpr);
+  if (canvas.width !== bw || canvas.height !== bh) {
+    canvas.width = bw;
+    canvas.height = bh;
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const padL = 48, padR = 10, padT = 8, padB = 20;
+  const pw = Math.max(10, w - padL - padR);
+  const ph = Math.max(10, h - padT - padB);
+  const allValues = series.flatMap((s) => s.values).filter((v) => Number.isFinite(v));
+  let max = fixedMax || niceChartMax(Math.max(0, ...allValues));
+
+  ctx.font = '10px Inter, "PingFang SC", system-ui, sans-serif';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + (ph * i) / 4;
+    ctx.strokeStyle = '#e8eef7';
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(w - padR, y);
+    ctx.stroke();
+    const val = max * (1 - i / 4);
+    ctx.fillStyle = '#8a99ae';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fixedMax ? `${Math.round(val)}%` : fmtBytes(val), padL - 6, y);
+  }
+  for (let i = 0; i <= 6; i++) {
+    const x = padL + (pw * i) / 6;
+    ctx.strokeStyle = '#f1f5fb';
+    ctx.beginPath();
+    ctx.moveTo(x, padT);
+    ctx.lineTo(x, padT + ph);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#9aa8bd';
+  ctx.textBaseline = 'bottom';
+  ctx.textAlign = 'left';
+  ctx.fillText(`-${state.monitor.maxPoints} 秒`, padL, h - 4);
+  ctx.textAlign = 'right';
+  ctx.fillText('现在', w - padR, h - 4);
+
+  const clamp01 = (v) => Math.min(1, Math.max(0, v / max));
+  series.forEach((s) => {
+    const vals = (s.values || []).map((v) => Number(v) || 0);
+    if (!vals.length) return;
+    const points = vals.map((v, i) => {
+      const x = padL + (pw * (vals.length === 1 ? 1 : i / (vals.length - 1)));
+      const y = padT + ph * (1 - clamp01(v));
+      return [x, y];
+    });
+    if (s.fill) {
+      const grad = ctx.createLinearGradient(0, padT, 0, padT + ph);
+      grad.addColorStop(0, s.fill);
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.beginPath();
+      points.forEach(([x, y], i) => { if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+      ctx.lineTo(points[points.length - 1][0], padT + ph);
+      ctx.lineTo(points[0][0], padT + ph);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+    ctx.beginPath();
+    points.forEach(([x, y], i) => { if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    const [lx, ly] = points[points.length - 1];
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = s.color;
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+  });
+}
+
+/* ---------- 文件管理 ---------- */
+
+function joinFilePath(dir, name) {
+  if (dir === '/') return `/${name}`;
+  return `${String(dir).replace(/\/+$/, '')}/${name}`;
+}
+
+function isImageFile(name) {
+  return /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i.test(String(name || ''));
+}
+
+function downloadFilePath(path) {
+  const a = document.createElement('a');
+  a.href = `/api/files/download?path=${encodeURIComponent(path)}`;
+  a.download = '';
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
+function openFilePrompt(opts) {
+  return new Promise((resolve) => {
+    const dlg = $('#file-prompt-dialog');
+    $('#file-prompt-title').textContent = opts.title || '输入';
+    const desc = $('#file-prompt-desc');
+    if (opts.desc) {
+      desc.textContent = opts.desc;
+      desc.hidden = false;
+    } else {
+      desc.hidden = true;
+      desc.textContent = '';
+    }
+    $('#file-prompt-label').textContent = opts.label || '内容';
+    const input = $('#file-prompt-input');
+    input.value = opts.value || '';
+    input.placeholder = opts.placeholder || '';
+    if (opts.pattern) input.setAttribute('pattern', opts.pattern);
+    else input.removeAttribute('pattern');
+    $('#file-prompt-submit').textContent = opts.confirmLabel || '确认';
+    $('#file-prompt-error').hidden = true;
+    dlg.returnValue = '';
+    state.files.promptResolve = resolve;
+    dlg.showModal();
+    setTimeout(() => { input.focus(); input.select(); }, 20);
+  });
+}
+
+async function promptFileName(opts, validator) {
+  for (;;) {
+    const value = await openFilePrompt(opts);
+    if (value === null) return null;
+    const err = validator ? validator(value) : '';
+    if (!err) return value;
+    showToast(err, 'warn', 3600);
+  }
+}
+
+function validateBaseName(name) {
+  if (!name) return '名称不能为空';
+  if (name === '.' || name === '..') return '名称不能是 . 或 ..';
+  if (/[\/\\]/.test(name)) return '名称不能包含斜杠 / 或反斜杠 \\';
+  if (name.includes('\0')) return '名称包含非法字符';
+  if (name.length > 255) return '名称过长（最多 255 个字符）';
+  return '';
+}
+
+function showFilesResult(kind, text) {
+  const el = $('#files-result');
+  if (!el) return;
+  if (!text) { el.hidden = true; return; }
+  el.className = `result-banner ${kind || ''}`;
+  el.textContent = text;
+  el.hidden = false;
+}
+
+async function loadFiles(path) {
+  const target = String(path || '/').trim() || '/';
+  state.files.path = target;
+  const body = $('#files-body');
+  if (body) body.innerHTML = '<tr><td colspan="5" class="empty-row">正在读取目录…</td></tr>';
+  setSectionBusy('#files-body', true);
+  try {
+    const data = await api(`/api/files?path=${encodeURIComponent(target)}${state.files.hidden ? '&hidden=1' : ''}`);
+    state.files.path = data.path || target;
+    state.files.parent = data.parent || '';
+    state.files.entries = Array.isArray(data.entries) ? data.entries : [];
+    state.files.truncated = !!data.truncated;
+    state.files.filter = '';
+    const filterInput = $('#files-filter');
+    if (filterInput) filterInput.value = '';
+    const pathInput = $('#files-path-input');
+    if (pathInput) pathInput.value = state.files.path;
+    showFilesResult('', '');
+    renderFiles();
+    setUpdated();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    if (state.route === 'files') {
+      state.files.entries = [];
+      state.files.parent = '';
+      const summary = $('#files-summary');
+      if (summary) summary.textContent = '读取失败';
+      if (body) body.innerHTML = `<tr><td colspan="5" class="empty-row">${esc(ex.message)}</td></tr>`;
+      const up = $('#files-up-btn');
+      if (up) up.disabled = true;
+      showFilesResult('fail', ex.message);
+    }
+    showToast(ex.message, 'fail');
+  } finally {
+    setSectionBusy('#files-body', false);
+  }
+}
+
+function renderFiles() {
+  const path = state.files.path || '/';
+  const all = state.files.entries || [];
+  const filter = (state.files.filter || '').trim().toLowerCase();
+  const shown = filter ? all.filter((e) => e.name.toLowerCase().includes(filter)) : all;
+
+  const summary = $('#files-summary');
+  if (summary) {
+    const trunc = state.files.truncated ? ' · 仅显示前 500 项' : '';
+    summary.textContent = `${path} · 共 ${all.length} 项${trunc}${filter ? ` · 筛选出 ${shown.length} 项` : ''}`;
+  }
+  const up = $('#files-up-btn');
+  if (up) up.disabled = !state.files.parent;
+
+  const crumbs = $('#files-breadcrumb');
+  if (crumbs) {
+    let html = '<button type="button" class="crumb-btn" data-crumb="/">/</button>';
+    if (path !== '/') {
+      const parts = path.split('/').filter(Boolean);
+      let acc = '';
+      parts.forEach((part, i) => {
+        acc += `/${part}`;
+        if (i === parts.length - 1) {
+          html += `<span class="crumb-sep">/</span><span class="crumb-current">${esc(part)}</span>`;
+        } else {
+          html += `<span class="crumb-sep">/</span><button type="button" class="crumb-btn" data-crumb="${esc(acc)}">${esc(part)}</button>`;
+        }
+      });
+    }
+    crumbs.innerHTML = html;
+  }
+
+  const body = $('#files-body');
+  if (!body) return;
+  if (!shown.length) {
+    body.innerHTML = `<tr><td colspan="5" class="empty-row">${all.length ? '没有匹配的文件' : '当前目录为空'}</td></tr>`;
+    return;
+  }
+  body.innerHTML = shown.map((e) => {
+    const icon = e.is_dir ? 'i-folder' : 'i-file';
+    const linkTag = e.is_symlink ? '<span class="file-symlink-tag">链接</span>' : '';
+    const size = e.is_dir ? '—' : fmtBytes(e.size);
+    const primaryLabel = isImageFile(e.name) ? '预览' : '编辑';
+    const fileActions = e.is_dir
+      ? `<button type="button" class="btn btn-outline" data-file-action="rename" data-path="${esc(e.path)}">重命名</button>
+         <button type="button" class="btn btn-outline" data-file-action="chmod" data-path="${esc(e.path)}">权限</button>
+         <button type="button" class="btn btn-ghost-danger" data-file-action="delete" data-path="${esc(e.path)}">删除</button>`
+      : `<button type="button" class="btn btn-outline" data-file-action="edit" data-path="${esc(e.path)}">${primaryLabel}</button>
+         <button type="button" class="btn btn-outline" data-file-action="download" data-path="${esc(e.path)}">下载</button>
+         <button type="button" class="btn btn-outline" data-file-action="rename" data-path="${esc(e.path)}">重命名</button>
+         <button type="button" class="btn btn-outline" data-file-action="chmod" data-path="${esc(e.path)}">权限</button>
+         <button type="button" class="btn btn-ghost-danger" data-file-action="delete" data-path="${esc(e.path)}">删除</button>`;
+    return `<tr>
+      <td><button type="button" class="file-name-btn" data-file-open data-path="${esc(e.path)}" title="${esc(e.path)}">
+        <svg class="icon file-type-icon${e.is_dir ? ' dir' : ''}" aria-hidden="true"><use href="#${icon}"/></svg>
+        <span>${esc(e.name)}</span>${linkTag}
+      </button></td>
+      <td>${esc(size)}</td>
+      <td><code class="file-mode">${esc(e.mode || '')}</code></td>
+      <td>${esc(e.mod_time || '—')}</td>
+      <td><div class="file-actions">${fileActions}</div></td>
+    </tr>`;
+  }).join('');
+}
+
+function onFilesTableClick(event) {
+  const actionBtn = event.target.closest('[data-file-action]');
+  const nameBtn = event.target.closest('[data-file-open]');
+  const path = actionBtn ? actionBtn.dataset.path : (nameBtn ? nameBtn.dataset.path : '');
+  const entry = (state.files.entries || []).find((e) => e.path === path);
+  if (!entry) return;
+  if (nameBtn && !actionBtn) {
+    if (entry.is_dir) loadFiles(entry.path);
+    else openFileEntry(entry);
+    return;
+  }
+  const action = actionBtn.dataset.fileAction;
+  if (action === 'edit') openFileEntry(entry);
+  else if (action === 'download') downloadFilePath(entry.path);
+  else if (action === 'rename') onFileRename(entry);
+  else if (action === 'chmod') onFileChmod(entry);
+  else if (action === 'delete') onFileDelete(entry);
+}
+
+async function onFileMkdir() {
+  const name = await promptFileName({
+    title: '新建文件夹',
+    label: '文件夹名称',
+    placeholder: '例如 backup',
+    confirmLabel: '创建',
+  }, validateBaseName);
+  if (name === null) return;
+  try {
+    await api('/api/files/mkdir', { method: 'POST', body: { path: joinFilePath(state.files.path, name) } });
+    showToast(`已创建文件夹 ${name}`, 'ok');
+    await loadFiles(state.files.path);
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showToast(ex.message, 'fail');
+  }
+}
+
+async function onFileNewFile() {
+  const name = await promptFileName({
+    title: '新建文件',
+    label: '文件名',
+    placeholder: '例如 notes.txt',
+    confirmLabel: '创建',
+  }, validateBaseName);
+  if (name === null) return;
+  try {
+    const res = await api('/api/files/create', { method: 'POST', body: { path: joinFilePath(state.files.path, name) } });
+    showToast(`已创建文件 ${name}`, 'ok');
+    await loadFiles(state.files.path);
+    if (res && res.entry) openFileEntry(res.entry);
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showToast(ex.message, 'fail');
+  }
+}
+
+async function onFileRename(entry) {
+  const name = await promptFileName({
+    title: entry.is_dir ? '重命名文件夹' : '重命名文件',
+    desc: entry.path,
+    label: '新名称',
+    value: entry.name,
+    confirmLabel: '重命名',
+  }, validateBaseName);
+  if (name === null || name === entry.name) return;
+  try {
+    await api('/api/files/rename', { method: 'POST', body: { path: entry.path, new_path: joinFilePath(state.files.path, name) } });
+    showToast(`已重命名为 ${name}`, 'ok');
+    await loadFiles(state.files.path);
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showToast(ex.message, 'fail');
+  }
+}
+
+async function onFileChmod(entry) {
+  const mode = await promptFileName({
+    title: '修改权限',
+    desc: `${entry.path}（当前 ${entry.perm || entry.mode || '未知'}）`,
+    label: '八进制权限（例如 644、755、600）',
+    value: entry.perm || '0644',
+    placeholder: '0644',
+    confirmLabel: '修改权限',
+  }, (v) => (/^[0-7]{3,4}$/.test(v) ? '' : '权限必须是 3 或 4 位八进制数字，例如 644 或 0755'));
+  if (mode === null) return;
+  try {
+    const res = await api('/api/files/chmod', { method: 'POST', body: { path: entry.path, mode } });
+    showToast(res.message || `权限已修改为 ${mode}`, 'ok');
+    await loadFiles(state.files.path);
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showToast(ex.message, 'fail');
+  }
+}
+
+async function onFileDelete(entry) {
+  const isDir = entry.is_dir;
+  const ok = await confirmDialog({
+    title: isDir ? '删除文件夹' : '删除文件',
+    message: isDir
+      ? `确认删除文件夹「${entry.name}」？目录及内部所有文件都会被递归删除，且不可恢复。`
+      : `确认删除文件「${entry.name}」？删除后不可恢复。`,
+    confirmLabel: '确认删除',
+  });
+  if (!ok) return;
+  try {
+    await api('/api/files/delete', { method: 'POST', body: { path: entry.path, recursive: isDir } });
+    showToast(`已删除 ${entry.name}`, 'ok');
+    await loadFiles(state.files.path);
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showToast(ex.message, 'fail');
+  }
+}
+
+function openImagePreview(path, name) {
+  state.files.previewPath = path;
+  $('#file-preview-title').textContent = `图片预览 · ${name}`;
+  $('#file-preview-meta').textContent = path;
+  const img = $('#file-preview-img');
+  img.src = `/api/files/download?path=${encodeURIComponent(path)}`;
+  img.alt = name;
+  $('#file-preview-dialog').showModal();
+}
+
+async function openFileEntry(entry) {
+  if (entry.is_dir) { loadFiles(entry.path); return; }
+  if (isImageFile(entry.name)) { openImagePreview(entry.path, entry.name); return; }
+  try {
+    const data = await api(`/api/files/read?path=${encodeURIComponent(entry.path)}`);
+    state.files.editingPath = data.path;
+    $('#file-editor-title').textContent = `编辑文件 · ${entry.name}`;
+    $('#file-editor-meta').textContent = `${data.path} · ${fmtBytes(data.size)} · ${data.mode} · 修改于 ${data.mod_time}`;
+    const ta = $('#file-editor-content');
+    ta.value = data.content;
+    ta.scrollTop = 0;
+    showFormError('#file-editor-error', '');
+    $('#file-editor-dialog').showModal();
+    setTimeout(() => ta.focus(), 30);
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showToast(ex.message, 'warn', 6000);
+  }
+}
+
+async function onFileEditorSubmit(event) {
+  event.preventDefault();
+  const path = state.files.editingPath;
+  if (!path) return;
+  const btn = $('#file-editor-save');
+  const err = $('#file-editor-error');
+  btn.disabled = true;
+  btn.textContent = '保存中…';
+  err.hidden = true;
+  try {
+    const res = await api('/api/files/write', {
+      method: 'POST',
+      body: { path, content: $('#file-editor-content').value },
+    });
+    const savedPath = state.files.path;
+    closeDialog('#file-editor-dialog');
+    showToast(res.message || '文件已保存', 'ok');
+    if (state.route === 'files') await loadFiles(savedPath);
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    err.textContent = ex.message;
+    err.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '保存文件';
+  }
+}
+
+async function uploadSelectedFiles(files) {
+  const dir = state.files.path || '/';
+  const total = files.length;
+  for (let i = 0; i < total; i++) {
+    const file = files[i];
+    showFilesResult('', `正在上传 ${i + 1}/${total}：${file.name}（${fmtBytes(file.size)}）…`);
+    const fd = new FormData();
+    fd.append('file', file, file.name);
+    try {
+      let res;
+      try {
+        res = await fetch(`/api/files/upload?dir=${encodeURIComponent(dir)}`, {
+          method: 'POST',
+          body: fd,
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'X-CSRF-Token': state.csrf },
+        });
+      } catch (_) {
+        throw new Error('上传失败：无法连接到服务器');
+      }
+      let data = null;
+      try { data = await res.json(); } catch (_) { /* ignore */ }
+      if (res.status === 401) { handleAuthError({ status: 401 }); return; }
+      if (!res.ok) throw new Error((data && data.error) || `上传失败（HTTP ${res.status}）`);
+    } catch (ex) {
+      showFilesResult('fail', ex.message);
+      showToast(ex.message, 'fail', 6000);
+      await loadFiles(dir);
+      return;
+    }
+  }
+  showFilesResult('ok', `已上传 ${total} 个文件`);
+  showToast(`已上传 ${total} 个文件`, 'ok');
+  await loadFiles(dir);
+  setTimeout(() => { if (state.route === 'files') showFilesResult('', ''); }, 4000);
+}
+
+/* ---------- Docker ---------- */
+
+function showDockerResult(kind, text) {
+  const el = $('#docker-result');
+  if (!el) return;
+  if (!text) { el.hidden = true; return; }
+  el.className = `result-banner ${kind || ''}`;
+  el.textContent = text;
+  el.hidden = false;
+}
+
+async function loadDocker() {
+  setSectionBusy('#docker-content', true);
+  try {
+    const data = await api('/api/docker');
+    state.docker.data = data;
+    renderDocker();
+    setUpdated();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showDockerResult('fail', ex.message);
+    const empty = $('#docker-empty');
+    const content = $('#docker-content');
+    if (empty) empty.hidden = false;
+    if (content) content.hidden = true;
+    const msg = $('#docker-empty-msg');
+    if (msg) msg.textContent = ex.message;
+    showToast(ex.message, 'fail');
+  } finally {
+    setSectionBusy('#docker-content', false);
+  }
+}
+
+function renderDocker() {
+  const d = state.docker.data;
+  if (!d) return;
+  const empty = $('#docker-empty');
+  const content = $('#docker-content');
+  if (!d.available) {
+    empty.hidden = false;
+    content.hidden = true;
+    $('#docker-empty-msg').textContent = d.message || 'Docker 服务不可用';
+    return;
+  }
+  empty.hidden = true;
+  content.hidden = false;
+
+  const counts = d.counts || {};
+  const stats = [
+    ['容器总数', counts.containers || 0],
+    ['运行中', counts.running || 0],
+    ['已停止/其他', counts.stopped || 0],
+    ['已暂停', counts.paused || 0],
+    ['本地镜像', counts.images || 0],
+    ['Docker 版本', d.version || '—'],
+  ];
+  $('#docker-stats').innerHTML = stats.map(([label, value]) => `<div class="mini-stat"><small>${esc(label)}</small><strong>${esc(value)}</strong></div>`).join('');
+  $('#docker-containers-summary').textContent = `共 ${counts.containers || 0} 个容器 · 运行 ${counts.running || 0} 个 · 已停止/其他 ${counts.stopped || 0} 个`;
+
+  const body = $('#docker-containers-body');
+  const containers = d.containers || [];
+  if (!containers.length) {
+    body.innerHTML = '<tr><td colspan="6" class="empty-row">还没有容器，点击右上角「拉取镜像」后可通过 SSH 终端运行 docker run 创建容器。</td></tr>';
+  } else {
+    body.innerHTML = containers.map((c) => {
+      const cls = c.lifecycle === 'running' ? 'badge-ok'
+        : (c.lifecycle === 'paused' || c.lifecycle === 'restarting') ? 'badge-warn'
+          : c.lifecycle === 'dead' ? 'badge-danger' : 'badge-off';
+      const stateLabel = { running: '运行中', paused: '已暂停', restarting: '重启中', dead: '异常', created: '已创建', exited: '已停止' }[c.lifecycle] || c.state || '未知';
+      const actions = [];
+      const add = (act, label, extra = '') => actions.push(`<button type="button" class="btn btn-outline${extra}" data-docker-action="${act}" data-id="${esc(c.id)}" data-name="${esc(c.name)}">${label}</button>`);
+      if (c.lifecycle === 'running') {
+        add('stop', '停止');
+        add('restart', '重启');
+        add('pause', '暂停');
+      } else if (c.lifecycle === 'paused') {
+        add('unpause', '恢复');
+        add('stop', '停止');
+      } else if (c.lifecycle === 'restarting') {
+        add('stop', '停止');
+        add('restart', '重启');
+      } else {
+        add('start', '启动');
+      }
+      add('logs', '日志');
+      add('remove', '删除', ' btn-ghost-danger');
+      return `<tr>
+        <td><div class="docker-name"><strong>${esc(c.name || '未命名')}</strong><small>${esc(c.short_id || c.id.slice(0, 12))}</small></div></td>
+        <td><div class="docker-image">${esc(c.image || '—')}</div></td>
+        <td class="docker-status-cell"><span class="badge ${cls}">${esc(stateLabel)}</span><small>${esc(c.status || '')}</small></td>
+        <td><div class="docker-ports">${esc(c.ports || '—')}</div></td>
+        <td>${esc(c.created_at || c.running_for || '—')}</td>
+        <td><div class="docker-actions">${actions.join('')}</div></td>
+      </tr>`;
+    }).join('');
+  }
+
+  const images = d.images || [];
+  $('#docker-images-summary').textContent = `共 ${counts.images || 0} 个本地镜像${d.images_truncated ? '（仅显示前 120 个）' : ''}`;
+  const imgBody = $('#docker-images-body');
+  if (!images.length) {
+    imgBody.innerHTML = '<tr><td colspan="5" class="empty-row">还没有本地镜像</td></tr>';
+  } else {
+    imgBody.innerHTML = images.map((img) => `<tr>
+      <td>${esc(img.repository || '<none>')}</td>
+      <td><code>${esc(img.tag || '<none>')}</code></td>
+      <td><code>${esc(img.short_id || '')}</code></td>
+      <td>${esc(img.size || '—')}</td>
+      <td>${esc(img.created_since || '—')}</td>
+    </tr>`).join('');
+  }
+}
+
+async function onDockerTableClick(event) {
+  const btn = event.target.closest('[data-docker-action]');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const name = btn.dataset.name || id.slice(0, 12);
+  const action = btn.dataset.dockerAction;
+  if (action === 'logs') { openDockerLogs(id, name); return; }
+  if (action === 'stop') {
+    const ok = await confirmDialog({ title: '停止容器', message: `确认停止容器「${name}」？`, confirmLabel: '确认停止' });
+    if (!ok) return;
+  }
+  if (action === 'remove') {
+    const ok = await confirmDialog({ title: '删除容器', message: `确认删除容器「${name}」？将强制执行 docker rm -f，容器内未持久化的数据会丢失。`, confirmLabel: '确认删除' });
+    if (!ok) return;
+  }
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '处理中…';
+  try {
+    const res = await api('/api/docker/action', { method: 'POST', body: { id, action } });
+    showToast(`容器 ${name}：${res.message || '操作成功'}`, 'ok');
+    showDockerResult('ok', `容器 ${name}：${res.message || '操作成功'}`);
+    await loadDocker();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showToast(ex.message, 'fail', 6000);
+    showDockerResult('fail', ex.message);
+    btn.disabled = false;
+    btn.textContent = original;
+  }
+}
+
+function openDockerLogs(id, name) {
+  state.docker.logsId = id;
+  state.docker.logsName = name;
+  $('#docker-log-title').textContent = `容器日志 · ${name}`;
+  $('#docker-log-meta').textContent = `ID ${String(id).slice(0, 12)} · 最近 200 行`;
+  $('#docker-log-content').textContent = '正在读取日志…';
+  $('#docker-log-dialog').showModal();
+  loadDockerLogs();
+}
+
+async function loadDockerLogs() {
+  const id = state.docker.logsId;
+  if (!id) return;
+  const pre = $('#docker-log-content');
+  pre.textContent = '正在读取日志…';
+  try {
+    const res = await api(`/api/docker/logs?id=${encodeURIComponent(id)}&lines=200`);
+    pre.textContent = res.content || '（容器暂无日志输出）';
+    $('#docker-log-meta').textContent = `${res.source || `ID ${String(id).slice(0, 12)}`}${res.truncated ? ' · 输出较长已截断' : ''}`;
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    pre.textContent = `读取日志失败：${ex.message}`;
+  }
+}
+
+async function onDockerPull() {
+  const image = await promptFileName({
+    title: '拉取镜像',
+    desc: '使用 docker pull 从镜像仓库拉取镜像，最多等待 2 分钟。',
+    label: '镜像名称（含标签）',
+    placeholder: 'nginx:latest',
+    confirmLabel: '开始拉取',
+  }, (v) => (/^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,254}$/.test(v) ? '' : '镜像名称格式不正确，例如 nginx:latest'));
+  if (image === null) return;
+  showDockerResult('', `正在拉取镜像 ${image}，请稍候…`);
+  try {
+    const res = await api('/api/docker/pull', { method: 'POST', body: { image }, timeout: 170000 });
+    showDockerResult('ok', `镜像 ${image} 拉取完成`);
+    showToast(`镜像 ${image} 拉取完成`, 'ok');
+    await loadDocker();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showDockerResult('fail', ex.message);
+    showToast(ex.message, 'fail', 6000);
+  }
+}
+
+async function onDockerPrune(kind) {
+  const label = kind === 'containers' ? '所有已停止的容器' : '所有悬空（未被使用）的镜像';
+  const ok = await confirmDialog({
+    title: kind === 'containers' ? '清理停止容器' : '清理悬空镜像',
+    message: `确认清理${label}？此操作不可恢复。`,
+    confirmLabel: '确认清理',
+  });
+  if (!ok) return;
+  showDockerResult('', '正在清理…');
+  try {
+    const res = await api('/api/docker/prune', { method: 'POST', body: { kind } });
+    const out = res.output || res.message || '清理完成';
+    showDockerResult('ok', out);
+    showToast('清理完成', 'ok');
+    await loadDocker();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showDockerResult('fail', ex.message);
+    showToast(ex.message, 'fail', 6000);
+  }
+}
+
+/* ---------- 计划任务 ---------- */
+
+function describeCron(expr) {
+  const fields = String(expr || '').trim().split(/\s+/);
+  if (fields.length !== 5) return '自定义计划';
+  const [mi, ho, dom, mon, dow] = fields;
+  if (mi === '*' && ho === '*' && dom === '*' && mon === '*' && dow === '*') return '每分钟';
+  const step = mi.match(/^\*\/(\d+)$/);
+  if (step && ho === '*' && dom === '*' && mon === '*' && dow === '*') return `每 ${step[1]} 分钟`;
+  if (mi === '0' && ho === '*' && dom === '*' && mon === '*' && dow === '*') return '每小时整点';
+  if (/^\d+$/.test(mi) && /^\d+$/.test(ho) && dom === '*' && mon === '*' && dow === '*') {
+    return `每天 ${String(ho).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
+  }
+  if (/^\d+$/.test(mi) && /^\d+$/.test(ho) && dom === '*' && mon === '*' && /^\d$/.test(dow)) {
+    const wd = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const idx = Number(dow) === 7 ? 0 : Number(dow);
+    return `每${wd[idx]} ${String(ho).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
+  }
+  if (/^\d+$/.test(mi) && /^\d+$/.test(ho) && /^\d+$/.test(dom) && mon === '*' && dow === '*') {
+    return `每月 ${dom} 日 ${String(ho).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
+  }
+  return '自定义 cron 计划';
+}
+
+function showTasksResult(kind, text) {
+  const el = $('#tasks-result');
+  if (!el) return;
+  if (!text) { el.hidden = true; return; }
+  el.className = `result-banner ${kind || ''}`;
+  el.textContent = text;
+  el.hidden = false;
+}
+
+async function loadTasks() {
+  const body = $('#tasks-body');
+  if (body && !(state.tasks.list || []).length) {
+    body.innerHTML = '<tr><td colspan="6" class="empty-row">正在读取计划任务…</td></tr>';
+  }
+  setSectionBusy('#tasks-body', true);
+  try {
+    const data = await api('/api/tasks');
+    state.tasks.list = Array.isArray(data.tasks) ? data.tasks : [];
+    state.tasks.cron = data.cron || { active: false, message: '未知状态' };
+    renderTasks();
+    setUpdated();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    if (state.route === 'tasks') {
+      showTasksResult('fail', ex.message);
+      if (body) body.innerHTML = `<tr><td colspan="6" class="empty-row">${esc(ex.message)}</td></tr>`;
+    }
+    showToast(ex.message, 'fail');
+  } finally {
+    setSectionBusy('#tasks-body', false);
+  }
+}
+
+function renderTasks() {
+  const list = state.tasks.list || [];
+  const cron = state.tasks.cron || {};
+  const banner = $('#tasks-cron-banner');
+  if (banner) {
+    banner.className = `result-banner ${cron.active ? 'ok' : 'warn'}`;
+    banner.textContent = `Cron 状态：${cron.message || '未知'}`;
+  }
+  const enabledCount = list.filter((t) => t.enabled).length;
+  const summary = $('#tasks-summary');
+  if (summary) summary.textContent = `共 ${list.length} 个任务，已启用 ${enabledCount} 个 · 配置文件 /etc/cron.d/toolbox-tasks`;
+
+  const body = $('#tasks-body');
+  if (!body) return;
+  if (!list.length) {
+    body.innerHTML = '<tr><td colspan="6" class="empty-row">还没有计划任务，点击右上角「新建任务」创建第一个定时任务。</td></tr>';
+    return;
+  }
+  body.innerHTML = list.map((t) => {
+    const statusCls = t.enabled ? 'badge-ok' : 'badge-off';
+    let lastHtml = '<span class="muted">从未运行</span>';
+    if (t.last_run) {
+      const dur = Number(t.last_duration_ms) > 0 ? ` · ${(Number(t.last_duration_ms) / 1000).toFixed(2)}s` : '';
+      let st = '<span class="task-last-status ok">成功</span>';
+      if (t.last_status === 'failed') st = `<span class="task-last-status fail">失败 · 退出码 ${esc(t.last_exit)}</span>`;
+      else if (t.last_status === 'timeout') st = '<span class="task-last-status timeout">执行超时</span>';
+      lastHtml = `<span class="task-last-time">${esc(t.last_run)}</span>${st}${dur ? `<span class="muted">${esc(dur)}</span>` : ''}`;
+    }
+    return `<tr>
+      <td><div class="task-name"><strong>${esc(t.name)}</strong><small>${esc(t.id)}</small></div></td>
+      <td><code>${esc(t.schedule)}</code><span class="task-schedule-desc">${esc(describeCron(t.schedule))}</span></td>
+      <td><code class="task-cmd" title="${esc(t.command)}">${esc(t.command)}</code></td>
+      <td><span class="badge ${statusCls}">${t.enabled ? '已启用' : '已禁用'}</span></td>
+      <td>${lastHtml}</td>
+      <td><div class="task-actions">
+        <button type="button" class="btn btn-primary" data-task-action="run" data-id="${esc(t.id)}">立即运行</button>
+        <button type="button" class="btn btn-outline" data-task-action="logs" data-id="${esc(t.id)}">日志</button>
+        <button type="button" class="btn btn-outline" data-task-action="toggle" data-id="${esc(t.id)}">${t.enabled ? '禁用' : '启用'}</button>
+        <button type="button" class="btn btn-outline" data-task-action="edit" data-id="${esc(t.id)}">编辑</button>
+        <button type="button" class="btn btn-ghost-danger" data-task-action="delete" data-id="${esc(t.id)}">删除</button>
+      </div></td>
+    </tr>`;
+  }).join('');
+}
+
+function openTaskDialog(task) {
+  $('#task-edit-title').textContent = task ? '编辑计划任务' : '新建计划任务';
+  $('#task-edit-id').value = task ? task.id : '';
+  $('#task-edit-name').value = task ? task.name : '';
+  const schedule = task ? task.schedule : '0 3 * * *';
+  $('#task-edit-schedule').value = schedule;
+  const preset = $('#task-edit-preset');
+  const exists = Array.from(preset.options).some((o) => o.value !== 'custom' && o.value === schedule);
+  preset.value = exists ? schedule : 'custom';
+  $('#task-edit-command').value = task ? task.command : '';
+  $('#task-edit-workdir').value = task ? (task.workdir || '') : '';
+  $('#task-edit-enabled').checked = task ? !!task.enabled : true;
+  showFormError('#task-edit-error', '');
+  $('#task-edit-dialog').showModal();
+  setTimeout(() => $('#task-edit-name').focus(), 30);
+}
+
+async function onTaskSaveSubmit(event) {
+  event.preventDefault();
+  const err = $('#task-edit-error');
+  const name = $('#task-edit-name').value.trim();
+  const schedule = $('#task-edit-schedule').value.trim().split(/\s+/).filter(Boolean).join(' ');
+  const command = $('#task-edit-command').value.trim();
+  const workdir = $('#task-edit-workdir').value.trim();
+  const enabled = $('#task-edit-enabled').checked;
+  const id = $('#task-edit-id').value;
+  if (!name) { showFormError('#task-edit-error', '请输入任务名称'); return; }
+  if (schedule.split(' ').length !== 5) { showFormError('#task-edit-error', 'cron 表达式必须包含 5 段：分 时 日 月 周'); return; }
+  if (!command) { showFormError('#task-edit-error', '请输入要执行的命令'); return; }
+  const btn = $('#task-edit-save');
+  btn.disabled = true;
+  btn.textContent = '保存中…';
+  err.hidden = true;
+  try {
+    const res = await api('/api/tasks/save', {
+      method: 'POST',
+      body: { id, name, schedule, command, workdir, enabled },
+    });
+    closeDialog('#task-edit-dialog');
+    showToast(res.message || '计划任务已保存', 'ok');
+    await loadTasks();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showFormError('#task-edit-error', ex.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '保存任务';
+  }
+}
+
+async function onTasksTableClick(event) {
+  const btn = event.target.closest('[data-task-action]');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const task = (state.tasks.list || []).find((t) => t.id === id);
+  if (!task) return;
+  const action = btn.dataset.taskAction;
+  if (action === 'edit') { openTaskDialog(task); return; }
+  if (action === 'logs') { openTaskLogDialog(task); return; }
+  if (action === 'run') {
+    if (state.tasks.runningId) { showToast('已有任务正在运行，请稍候', 'warn'); return; }
+    state.tasks.runningId = id;
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '运行中…';
+    showTasksResult('', `正在运行任务「${task.name}」，最长等待 60 秒…`);
+    try {
+      const res = await api('/api/tasks/run', { method: 'POST', body: { id }, timeout: 75000 });
+      const message = res.ok
+        ? `任务「${task.name}」执行成功（耗时 ${(Number(res.duration_ms) / 1000).toFixed(2)} 秒）`
+        : `任务「${task.name}」执行失败（退出码 ${res.exit_code}${res.timed_out ? '，执行超时' : ''}）`;
+      showTasksResult(res.ok ? 'ok' : 'fail', message);
+      showToast(message, res.ok ? 'ok' : 'fail', 5000);
+      await loadTasks();
+      openTaskLogDialog(task, res.output || '（无输出）', `运行结果 · ${task.name}`);
+    } catch (ex) {
+      if (handleAuthError(ex)) return;
+      showTasksResult('fail', ex.message);
+      showToast(ex.message, 'fail', 6000);
+      btn.disabled = false;
+      btn.textContent = original;
+    } finally {
+      state.tasks.runningId = '';
+    }
+    return;
+  }
+  if (action === 'toggle') {
+    try {
+      const res = await api('/api/tasks/toggle', { method: 'POST', body: { id, enabled: !task.enabled } });
+      showToast(res.message || (task.enabled ? '已禁用任务' : '已启用任务'), 'ok');
+      await loadTasks();
+    } catch (ex) {
+      if (handleAuthError(ex)) return;
+      showToast(ex.message, 'fail');
+    }
+    return;
+  }
+  if (action === 'delete') {
+    const ok = await confirmDialog({
+      title: '删除计划任务',
+      message: `确认删除任务「${task.name}」？对应 cron 条目和运行日志会一并删除。`,
+      confirmLabel: '确认删除',
+    });
+    if (!ok) return;
+    try {
+      await api('/api/tasks/delete', { method: 'POST', body: { id } });
+      showToast(`已删除任务「${task.name}」`, 'ok');
+      await loadTasks();
+    } catch (ex) {
+      if (handleAuthError(ex)) return;
+      showToast(ex.message, 'fail');
+    }
+  }
+}
+
+function openTaskLogDialog(task, content, title) {
+  state.tasks.logsId = task.id;
+  state.tasks.logsName = task.name;
+  $('#task-log-title').textContent = title || `任务日志 · ${task.name}`;
+  $('#task-log-meta').textContent = `ID ${task.id} · 计划 ${task.schedule}`;
+  $('#task-log-content').textContent = content || '正在读取日志…';
+  $('#task-log-dialog').showModal();
+  if (content === undefined) loadTaskLogContent();
+}
+
+async function loadTaskLogContent() {
+  const id = state.tasks.logsId;
+  if (!id) return;
+  const pre = $('#task-log-content');
+  pre.textContent = '正在读取日志…';
+  try {
+    const res = await api(`/api/tasks/log?id=${encodeURIComponent(id)}&lines=300`);
+    pre.textContent = res.content || '暂无运行日志。';
+    const task = (state.tasks.list || []).find((t) => t.id === id);
+    $('#task-log-meta').textContent = `${res.source || `ID ${id}`}${task ? ` · 计划 ${task.schedule}` : ''}${res.truncated ? ' · 已截断' : ''}`;
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    pre.textContent = `读取日志失败：${ex.message}`;
+  }
+}
