@@ -2,7 +2,7 @@
 
 > 云服务器工具箱：一条 `curl` 命令安装，Web 管理面板默认关闭，只能通过 SSH 开启。
 
-Miyuku Toolbox 是一个用 Go 编写的 Linux 服务器工具箱，单个约 7.5 MB 的静态二进制文件内嵌了 16 项交互式终端菜单与 Web 管理面板。安装后不监听任何端口；在 SSH 中执行 `sudo toolbox`（或 `sudo tb`）打开终端菜单，选择「15) Web 管理面板 → 1) 初始化并开启 Web 面板」后，才会启动服务并在 `服务器IP:端口` 上提供管理面板。初始化默认提供「一键默认配置开启」（0.0.0.0:8848、随机密码、自动放行端口），也可以自定义所有默认值已预填。
+Miyuku Toolbox 是一个用 Go 编写的 Linux 服务器工具箱，单个约 7.6 MB 的静态二进制文件内嵌了 16 项交互式终端菜单与 Web 管理面板。安装后不监听任何端口；在 SSH 中执行 `sudo toolbox`（或 `sudo tb`）打开终端菜单，选择「15) Web 管理面板 → 1) 初始化并开启 Web 面板」后，才会启动服务并在 `服务器IP:端口` 上提供管理面板。初始化默认提供「一键默认配置开启」（0.0.0.0:8848、随机密码、自动放行端口），也可以自定义所有默认值已预填。
 
 界面采用**白色主色、蓝色点缀、扁平化设计**，没有外部 CDN、前端构建步骤或运行时依赖。
 
@@ -27,8 +27,10 @@ Miyuku Toolbox 是一个用 Go 编写的 Linux 服务器工具箱，单个约 7.
 - **建站环境与面板检测**：检测宝塔 / 1Panel，识别 Nginx、Apache、MySQL、PHP-FPM、Redis、PostgreSQL、Docker 等运行状态与站点目录。
 - **备份与恢复**：备份面板配置与 systemd 服务文件到 `/var/backups/toolbox`，支持列出与恢复（Web 端需确认框）。
 - **检查更新 + 自动更新**：检查 GitHub Release 新版本，一键下载、校验 SHA-256、替换二进制并尝试重启服务；可开启 systemd timer 每天自动更新；API 限流时自动回退解析 `releases/latest`。
-- **概览 / 系统信息 / 网络诊断 / 监听端口 / 进程管理**：保留 v1.1.0 的全部页面与 CLI 能力。
-- **安全**：PBKDF2-SHA256（210,000 次迭代）密码哈希、12 小时内存会话、CSRF 校验、登录限流、CSP 与安全响应头；Web 端不提供任意命令执行与文件管理器，破坏性操作使用原生 `<dialog>` 二次确认。
+- **进程管理**：列出最多 300 个进程（250ms 采样、按 CPU / 内存排序），支持筛选、结束进程（SIGTERM / SIGKILL）与后台启动命令；禁止结束 PID 1 与面板自身，面板启动的进程按进程组一并终止，输出追加到 `/var/log/toolbox/processes.log`（0600）。
+- **Web SSH 终端**：面板内置 xterm.js + WebSocket + PTY 终端，登录后可直接操作服务器 Shell；校验会话 Cookie、CSRF 与同源 Origin，最多 8 个并发会话；HTTP 访问时显示明文传输警告，建议通过 HTTPS 或本机反代使用。
+- **概览 / 系统信息 / 网络诊断 / 监听端口**：CPU、内存、磁盘、网络接口、DNS / TCP / HTTP+TLS 检测与端口列表。
+- **安全**：PBKDF2-SHA256（210,000 次迭代）密码哈希、12 小时内存会话、CSRF 校验、登录限流、CSP 与安全响应头；Web SSH 终端和进程启停属于高权限功能，仅登录管理员可用，并校验 WebSocket CSRF 与同源 Origin；破坏性操作使用原生 `<dialog>` 二次确认。
 - **双架构**：`linux/amd64` 与 `linux/arm64`。
 
 ## 快速开始
@@ -177,6 +179,10 @@ Web 面板白色为主、蓝色为辅，卡片 + 细边框的扁平风格；响�
 | --- | --- |
 | ![网络诊断](docs/screenshots/network.png) | ![监听端口](docs/screenshots/ports.png) |
 
+| 进程管理 | SSH 终端 |
+| --- | --- |
+| ![进程管理](docs/screenshots/processes.png) | ![SSH 终端](docs/screenshots/ssh.png) |
+
 官网落地页源码在 [`docs/index.html`](docs/index.html)，已通过 GitHub Pages 发布：<https://dawgnation1986.github.io/toolbox/>。页面同样采用白主蓝辅的扁平设计，也可直接部署到 `toolbox.miyuku.dpdns.org`。
 
 ![官网](docs/screenshots/site.png)
@@ -191,7 +197,8 @@ Web 面板白色为主、蓝色为辅，卡片 + 细边框的扁平风格；响�
 - **登录限流**：同一 IP 1 分钟内累计失败 8 次后封禁 1 分钟；失败响应固定延迟 300ms。
 - **响应头**：CSP、`nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Permissions-Policy`、HTTPS 下自动加 HSTS。
 - **systemd**：`NoNewPrivileges=true`、`PrivateTmp=true`、`Restart=on-failure`。
-- **最小功能面**：不提供任意文件管理、终端或命令执行；Web 端只提供白名单化的运维动作（服务启停、防火墙放行、初始化、备份恢复、更新），破坏性操作使用原生 `<dialog>` 二次确认。自更新会校验 `checksums.txt` 的 SHA-256，替换前备份旧版本为 `toolbox.bak`。
+- **高权限操作边界**：Web 面板不提供文件管理器，但提供 Web SSH 终端与进程启动 / 结束，均以面板进程身份（默认 root）运行；仅登录管理员可用，WebSocket 校验 CSRF、会话与同源 Origin，进程操作禁止 PID 1 与面板自身，面板启动的进程按进程组结束。破坏性操作使用原生 `<dialog>` 二次确认；自更新会校验 `checksums.txt` 的 SHA-256，替换前备份旧版本为 `toolbox.bak`。
+- **Web 终端传输**：面板为 HTTP 时终端输入为明文，页面会给出醒目的黄色警告；公网长期使用请启用 HTTPS，或监听 127.0.0.1 交给 Nginx 反代，或通过 SSH 隧道访问。
 
 > 直接使用 `http://IP:端口` 时流量为明文。公网长期使用建议二选一：
 > 1. 脚本模式下 `--tls-cert` / `--tls-key` 指定证书启用 HTTPS，或菜单里初始化后由 Nginx 反代；
@@ -210,14 +217,17 @@ sudo toolbox panel enable --listen 127.0.0.1 --port 8848
 ```nginx
 location / {
     proxy_pass http://127.0.0.1:8848;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 3600s;
 }
 ```
 
-面板检测到 `X-Forwarded-Proto: https` 时会为 Cookie 加上 `Secure` 并返回 HSTS。
+`Upgrade` / `Connection` 与 `proxy_read_timeout` 是 Web SSH 终端（WebSocket）必需的，缺少它们终端会一直卡在「连接中」。面板检测到 `X-Forwarded-Proto: https` 时会为 Cookie 加上 `Secure` 并返回 HSTS。
 
 ## CLI
 
@@ -258,12 +268,12 @@ toolbox version
 │   ├── config/                  配置读写（/etc/toolbox/config.json）
 │   ├── firewall/                防火墙 / 面板 / 云厂商检测与自动放行
 │   ├── nettools/                DNS / TCP / HTTP+TLS 探测
-│   ├── ops/                     巡检、初始化、磁盘、服务、日志、测速、SSH 审计、建站环境、软件包、备份
-│   ├── server/                  HTTP 服务、会话、CSRF、API
+│   ├── ops/                     巡检、初始化、磁盘、服务、日志、进程启停、测速、SSH 审计、建站环境、软件包、备份
+│   ├── server/                  HTTP 服务、会话、CSRF、API 与 Web SSH 终端（WebSocket + PTY）
 │   ├── sysd/                    systemd 单元写入与控制
 │   ├── system/                  /proc 系统信息、端口、进程采集
 │   └── update/                  检查更新、自更新、自动更新 systemd timer
-├── web/                         内嵌前端（HTML / CSS / JS / SVG）
+├── web/                         内嵌前端（HTML / CSS / JS / SVG / xterm.js / addon-fit）
 ├── online/                      官网 SSH 在线安装 / 卸载（PHP + phpseclib + MySQL 任务表）
 ├── docs/                        官网落地页、截图、前端知识库评测
 ├── install.sh                   一键安装脚本
@@ -284,7 +294,12 @@ toolbox version
 | GET | `/api/overview` | 概览数据 |
 | GET | `/api/system` | 系统详情 |
 | GET | `/api/ports` | 监听端口 |
-| GET | `/api/processes` | 进程列表（250ms 采样） |
+| GET | `/api/processes` | 进程列表（250ms 采样，最多 300 个，返回 `panel_pid`） |
+| POST | `/api/processes/kill` | `{pid, signal}` 结束进程，`signal` 支持 `TERM` / `KILL` |
+| POST | `/api/processes/start` | `{command, workdir}` 后台启动进程，输出写入 `/var/log/toolbox/processes.log` |
+| GET | `/api/processes/log` | 最近手动启动日志（`?lines=120`） |
+| GET | `/api/ssh/info` | 面板用户、主机名、Shell、TLS 与并发会话数 |
+| GET | `/api/ssh/ws` | WebSocket + PTY 的 Web SSH 终端（需登录与 `csrf` 参数） |
 | POST | `/api/tools/dns` | `{host,type}` |
 | POST | `/api/tools/tcp` | `{host,port,timeout_ms}` |
 | POST | `/api/tools/http` | `{url}`，返回状态码、响应头与 TLS 证书信息 |
@@ -306,8 +321,8 @@ toolbox version
 ```bash
 go test ./...
 go vet ./...
-go build -ldflags "-X main.version=1.2.1" -o dist/toolbox .
-./build.sh 1.2.1        # 生成 dist/toolbox_1.2.1_linux_{amd64,arm64}.tar.gz 与 checksums.txt
+go build -ldflags "-X main.version=1.2.2" -o dist/toolbox .
+./build.sh 1.2.2        # 生成 dist/toolbox_1.2.2_linux_{amd64,arm64}.tar.gz 与 checksums.txt
 ```
 
 本地不安装 systemd 服务调试面板：

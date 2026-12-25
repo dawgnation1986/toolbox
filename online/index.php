@@ -6,7 +6,7 @@ header("Content-Security-Policy: default-src 'self'; base-uri 'self'; form-actio
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
-$toolboxVersion = '1.2.1';
+$toolboxVersion = '1.2.2';
 $configFile = __DIR__ . '/config.php';
 if (is_file($configFile)) {
     $cfg = @include $configFile;

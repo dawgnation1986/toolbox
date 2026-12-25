@@ -7,7 +7,10 @@
   <meta name="theme-color" content="#ffffff">
   <title>Miyuku Toolbox · 云服务器工具箱</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/xterm.css">
   <link rel="stylesheet" href="/style.css">
+  <script src="/xterm.js" defer></script>
+  <script src="/addon-fit.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -38,6 +41,7 @@
     <symbol id="i-tools" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2l-2.4 2.4-2.8-.2-.2-2.8 2.4-2.4Z"/><path d="m15 15 5 5"/></symbol>
     <symbol id="i-update" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
     <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7M9 8h3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   </svg>
 
   <main id="login-view" class="login-layout" hidden>
@@ -84,6 +88,7 @@
         <a href="#/network" data-route="network" class="nav-item"><svg class="icon"><use href="#i-net"/></svg><span>网络诊断</span></a>
         <a href="#/ports" data-route="ports" class="nav-item"><svg class="icon"><use href="#i-ports"/></svg><span>监听端口</span></a>
         <a href="#/processes" data-route="processes" class="nav-item"><svg class="icon"><use href="#i-procs"/></svg><span>进程管理</span></a>
+        <a href="#/ssh" data-route="ssh" class="nav-item"><svg class="icon"><use href="#i-terminal"/></svg><span>SSH 终端</span></a>
         <a href="#/tools" data-route="tools" class="nav-item"><svg class="icon"><use href="#i-tools"/></svg><span>运维工具</span></a>
         <a href="#/update" data-route="update" class="nav-item"><svg class="icon"><use href="#i-update"/></svg><span>系统更新</span></a>
       </nav>
@@ -293,18 +298,49 @@
                 <h3>进程列表</h3>
                 <p class="muted card-desc" id="processes-summary">按 CPU 占用排序，采样 250ms</p>
               </div>
-              <div class="toolbar">
+              <div class="toolbar processes-toolbar">
                 <div class="search-box">
                   <svg class="icon"><use href="#i-search"/></svg>
                   <input id="processes-filter" type="search" placeholder="筛选进程名 / 用户 / PID" aria-label="筛选进程">
                 </div>
+                <button type="button" class="btn btn-outline" id="process-log-btn"><svg class="icon"><use href="#i-log"/></svg>启动日志</button>
+                <button type="button" class="btn btn-primary" id="process-start-btn"><svg class="icon"><use href="#i-plus"/></svg>启动进程</button>
               </div>
             </header>
+            <div id="processes-result" class="processes-result" aria-live="polite" hidden></div>
             <div class="table-wrap" role="region" aria-label="进程列表" tabindex="0">
-              <table>
-                <thead><tr><th scope="col">PID</th><th scope="col">进程</th><th scope="col">用户</th><th scope="col">状态</th><th scope="col">CPU</th><th scope="col">内存 (RSS)</th></tr></thead>
+              <table class="process-table">
+                <thead><tr><th scope="col">PID</th><th scope="col">进程</th><th scope="col">用户</th><th scope="col">状态</th><th scope="col">CPU</th><th scope="col">内存 (RSS)</th><th scope="col" class="proc-actions-head">操作</th></tr></thead>
                 <tbody id="processes-body"></tbody>
               </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- SSH 终端 -->
+        <section class="view" data-view="ssh" aria-labelledby="h-ssh" hidden>
+          <h2 id="h-ssh" class="sr-only">SSH 终端</h2>
+          <article class="card ssh-card">
+            <header class="card-head card-head-wrap">
+              <div>
+                <h3>Web SSH 终端</h3>
+                <p class="muted card-desc" id="ssh-meta">正在读取终端环境…</p>
+              </div>
+              <div class="toolbar ssh-toolbar">
+                <span class="badge" id="ssh-status">未连接</span>
+                <button type="button" class="btn btn-outline" id="ssh-clear-btn" disabled>清屏</button>
+                <button type="button" class="btn btn-primary" id="ssh-connect-btn"><svg class="icon"><use href="#i-terminal"/></svg>连接终端</button>
+                <button type="button" class="btn btn-danger" id="ssh-disconnect-btn" hidden>断开</button>
+              </div>
+            </header>
+            <div id="ssh-notice" class="ssh-notice"></div>
+            <div id="ssh-placeholder" class="ssh-placeholder">
+              <span class="ssh-placeholder-icon" aria-hidden="true"><svg class="icon"><use href="#i-terminal"/></svg></span>
+              <h4>连接服务器 Shell</h4>
+              <p class="muted">点击「连接终端」后在浏览器内直接操作当前服务器，支持命令历史、Tab 补全与彩色输出。终端以当前面板用户身份运行，拥有完整的服务器权限，请谨慎执行命令。</p>
+            </div>
+            <div id="ssh-terminal-wrap" class="ssh-terminal-wrap" hidden>
+              <div id="ssh-terminal" class="ssh-terminal" aria-label="SSH 终端"></div>
             </div>
           </article>
         </section>
@@ -538,6 +574,62 @@
       </main>
     </div>
   </div>
+
+  <dialog id="process-kill-dialog" class="confirm-dialog proc-dialog" aria-labelledby="process-kill-title" aria-describedby="process-kill-desc">
+    <form id="process-kill-form">
+      <h1 id="process-kill-title">结束进程</h1>
+      <p id="process-kill-desc"></p>
+      <fieldset class="signal-options">
+        <legend>结束方式</legend>
+        <label class="signal-option">
+          <input type="radio" name="proc-signal" value="TERM" checked>
+          <span><strong>正常结束</strong><small>SIGTERM，允许进程保存数据后退出，推荐</small></span>
+        </label>
+        <label class="signal-option signal-option-danger">
+          <input type="radio" name="proc-signal" value="KILL">
+          <span><strong>强制杀死</strong><small>SIGKILL，立即终止，可能丢失未保存数据</small></span>
+        </label>
+      </fieldset>
+      <p class="form-error" id="process-kill-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-outline" id="process-kill-cancel">取消</button>
+        <button type="submit" class="btn btn-danger" id="process-kill-submit">确认结束</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="process-start-dialog" class="confirm-dialog proc-dialog proc-dialog-wide" aria-labelledby="process-start-title">
+    <form id="process-start-form" novalidate>
+      <h1 id="process-start-title">启动进程</h1>
+      <p class="proc-dialog-desc">在服务器后台运行命令，输出追加到启动日志。进程以面板用户身份运行，脱离当前终端。</p>
+      <div class="field">
+        <label for="process-start-command">启动命令</label>
+        <textarea id="process-start-command" name="command" rows="4" placeholder="例如：python3 -m http.server 8000" spellcheck="false" required></textarea>
+      </div>
+      <div class="field">
+        <label for="process-start-workdir">工作目录（可选）</label>
+        <input id="process-start-workdir" name="workdir" type="text" placeholder="留空使用面板用户主目录" autocomplete="off" spellcheck="false">
+      </div>
+      <p class="form-hint warn-hint">命令将由 /bin/sh 执行并转入后台；请确认命令来源可信，避免启动无法停止的进程。</p>
+      <p class="form-error" id="process-start-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-outline" id="process-start-cancel">取消</button>
+        <button type="submit" class="btn btn-primary" id="process-start-submit"><svg class="icon"><use href="#i-plus"/></svg>启动</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="process-log-dialog" class="confirm-dialog proc-dialog proc-dialog-wide" aria-labelledby="process-log-title">
+    <div class="dialog-title-row">
+      <h1 id="process-log-title">最近启动日志</h1>
+      <button type="button" class="icon-btn" id="process-log-close" aria-label="关闭启动日志"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div id="process-log-body" class="process-log-body" aria-live="polite"></div>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-outline" id="process-log-refresh"><svg class="icon"><use href="#i-refresh"/></svg>刷新</button>
+      <button type="button" class="btn btn-primary" id="process-log-done">关闭</button>
+    </div>
+  </dialog>
 
   <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-desc">
     <h1 id="confirm-title">确认操作</h1>

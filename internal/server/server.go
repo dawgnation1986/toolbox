@@ -53,6 +53,9 @@ type Server struct {
 	mu       sync.Mutex
 	sessions map[string]session
 	attempts map[string]*loginAttempt
+
+	sshMu     sync.Mutex
+	sshActive int
 }
 
 func New(cfg config.Config, version string) *Server {
@@ -78,6 +81,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/system", s.authed(s.handleSystem))
 	s.mux.HandleFunc("GET /api/ports", s.authed(s.handlePorts))
 	s.mux.HandleFunc("GET /api/processes", s.authed(s.handleProcesses))
+	s.mux.HandleFunc("POST /api/processes/kill", s.authed(s.handleProcessKill))
+	s.mux.HandleFunc("POST /api/processes/start", s.authed(s.handleProcessStart))
+	s.mux.HandleFunc("GET /api/processes/log", s.authed(s.handleProcessLog))
+	s.mux.HandleFunc("GET /api/ssh/info", s.authed(s.handleSSHInfo))
+	s.mux.HandleFunc("GET /api/ssh/ws", s.authed(s.handleSSHWS))
 	s.mux.HandleFunc("POST /api/tools/dns", s.authed(s.handleDNS))
 	s.mux.HandleFunc("POST /api/tools/tcp", s.authed(s.handleTCP))
 	s.mux.HandleFunc("POST /api/tools/http", s.authed(s.handleHTTP))
@@ -116,9 +124,9 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	switch name {
 	case "index.html":
 		contentType = "text/html; charset=utf-8"
-	case "app.js":
+	case "app.js", "xterm.js", "addon-fit.js":
 		contentType = "text/javascript; charset=utf-8"
-	case "style.css":
+	case "style.css", "xterm.css":
 		contentType = "text/css; charset=utf-8"
 	case "favicon.svg":
 		contentType = "image/svg+xml"
@@ -375,11 +383,11 @@ func (s *Server) handlePorts(w http.ResponseWriter, r *http.Request, token strin
 }
 
 func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request, token string, sess session) {
-	procs, total := system.Processes(60)
+	procs, total := system.Processes(300)
 	if procs == nil {
 		procs = []system.ProcessInfo{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"processes": procs, "total": total, "sampled_ms": 250})
+	writeJSON(w, http.StatusOK, map[string]any{"processes": procs, "total": total, "sampled_ms": 250, "panel_pid": os.Getpid()})
 }
 
 func (s *Server) handleDNS(w http.ResponseWriter, r *http.Request, token string, sess session) {

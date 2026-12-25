@@ -8,12 +8,24 @@ const state = {
   system: null,
   ports: [],
   processes: [],
+  panelPid: 0,
   lastFocus: null,
   checkup: null,
   firewall: null,
   toolsTab: 'disk',
   services: [],
   updateData: null,
+  ssh: {
+    ws: null,
+    term: null,
+    fit: null,
+    connected: false,
+    connecting: false,
+    manualClose: false,
+    info: null,
+    opened: false,
+    resizeTimer: null,
+  },
 };
 
 const ROUTES = {
@@ -23,7 +35,8 @@ const ROUTES = {
   firewall: { title: '防火墙放行', sub: '自动放行本机端口，并定位面板与云厂商放行位置' },
   network: { title: '网络诊断', sub: 'DNS、端口连通性、HTTP / SSL 与测速' },
   ports: { title: '监听端口', sub: '当前服务器监听中的 TCP 端口' },
-  processes: { title: '进程管理', sub: '按 CPU 占用查看服务器进程' },
+  processes: { title: '进程管理', sub: '查看进程、结束进程并后台启动新进程' },
+  ssh: { title: 'SSH 终端', sub: '浏览器内直接操作服务器 Shell' },
   tools: { title: '运维工具', sub: '磁盘、服务、日志、SSH 审计、建站环境、初始化与备份' },
   update: { title: '系统更新', sub: '检查 GitHub Release 并管理自动更新' },
 };
@@ -214,6 +227,7 @@ async function copyText(text) {
 /* ---------- Auth views ---------- */
 
 function showLogin(message) {
+  disconnectSSH(true);
   state.csrf = '';
   state.username = '';
   state.overview = null;
@@ -301,6 +315,7 @@ async function onLoginSubmit(event) {
 }
 
 async function onLogout() {
+  disconnectSSH(true);
   try {
     await api('/api/logout', { method: 'POST', body: {} });
   } catch (ex) {
@@ -318,7 +333,9 @@ function routeFromHash() {
   if ($('#app-view').hidden) return;
   const raw = location.hash.replace(/^#\/?/, '').split('?')[0];
   const route = ROUTES[raw] ? raw : 'overview';
+  const prevRoute = state.route;
   state.route = route;
+  if (prevRoute === 'ssh' && route !== 'ssh') disconnectSSH(true);
   $$('.view').forEach((v) => { v.hidden = v.dataset.view !== route; });
   $$('.nav-item').forEach((a) => {
     if (a.dataset.route === route) a.setAttribute('aria-current', 'page');
@@ -339,6 +356,7 @@ function loadRoute(route) {
     case 'firewall': loadFirewall(); break;
     case 'ports': loadPorts(); break;
     case 'processes': loadProcesses(); break;
+    case 'ssh': loadSSHInfo(); break;
     case 'tools': switchToolTab(state.toolsTab || 'disk'); break;
     case 'update': loadUpdate(); break;
     case 'network': break;
@@ -426,19 +444,20 @@ async function loadPorts() {
 async function loadProcesses() {
   const body = $('#processes-body');
   if (!state.processes.length && body) {
-    body.innerHTML = '<tr><td colspan="6" class="empty-row">正在采样进程列表（约 250ms）…</td></tr>';
+    body.innerHTML = '<tr><td colspan="7" class="empty-row">正在采样进程列表（约 250ms）…</td></tr>';
   }
   setSectionBusy('#processes-body', true);
   try {
     const data = await api('/api/processes');
     state.processes = Array.isArray(data.processes) ? data.processes : [];
     state.processTotal = data.total || state.processes.length;
+    state.panelPid = Number(data.panel_pid) || 0;
     renderProcesses();
     setUpdated();
   } catch (ex) {
     if (handleAuthError(ex)) return;
     if (state.route === 'processes') {
-      $('#processes-body').innerHTML = `<tr><td colspan="6" class="empty-row">${esc(ex.message)}</td></tr>`;
+      $('#processes-body').innerHTML = `<tr><td colspan="7" class="empty-row">${esc(ex.message)}</td></tr>`;
       $('#processes-summary').textContent = '读取失败';
     }
     showToast(ex.message, 'fail');
@@ -458,6 +477,7 @@ async function refreshCurrent() {
       case 'firewall': await loadFirewall(); break;
       case 'ports': await loadPorts(); break;
       case 'processes': await loadProcesses(); break;
+      case 'ssh': await loadSSHInfo(); break;
       case 'tools': switchToolTab(state.toolsTab || 'disk'); break;
       case 'update': await loadUpdate(); break;
       case 'network': showToast('网络诊断请输入目标后手动执行', 'ok', 2400); break;
@@ -637,25 +657,435 @@ function renderProcesses() {
   const q = ($('#processes-filter')?.value || '').trim().toLowerCase();
   const all = state.processes || [];
   const rows = q ? all.filter((p) => `${p.pid} ${p.name} ${p.user} ${p.state}`.toLowerCase().includes(q)) : all;
+  const total = state.processTotal || all.length;
+  const hiddenCount = Math.max(0, total - all.length);
   $('#processes-summary').textContent = q
-    ? `共 ${state.processTotal || all.length} 个进程，匹配 ${rows.length} 个`
-    : `共 ${state.processTotal || all.length} 个进程 · 显示 CPU 占用前 ${all.length} 个（采样 250ms）`;
+    ? `共 ${total} 个进程，筛选匹配 ${rows.length} 个`
+    : `共 ${total} 个进程${hiddenCount ? ` · 显示 CPU 占用前 ${all.length} 个` : ''}（采样 250ms）`;
   $('#processes-body').innerHTML = rows.length
     ? rows.map((p) => {
         let stateClass = '';
         if (p.state === '运行') stateClass = 'badge-ok';
         else if (p.state === '僵尸') stateClass = 'badge-danger';
         const cpuVal = Number(p.cpu_percent) || 0;
+        const pid = esc(p.pid);
+        const name = esc(p.name);
+        const user = esc(p.user);
+        const state = esc(p.state);
+        const isInit = Number(p.pid) === 1;
+        const isPanel = state.panelPid && Number(p.pid) === state.panelPid;
+        const protectedReason = isInit ? '系统 init 进程，禁止结束' : isPanel ? '面板服务进程，不能在此结束' : '';
+        const action = protectedReason
+          ? `<button type="button" class="btn btn-outline btn-sm proc-kill-btn" disabled title="${protectedReason}" aria-label="${protectedReason}">结束</button>`
+          : `<button type="button" class="btn btn-outline btn-sm proc-kill-btn" data-pid="${pid}" data-name="${name}" data-user="${user}" data-state="${state}" aria-label="结束进程 ${name}，PID ${pid}">结束</button>`;
         return `<tr>
-          <td class="num mono">${esc(p.pid)}</td>
-          <td><strong>${esc(p.name)}</strong></td>
-          <td>${esc(p.user)}</td>
-          <td><span class="badge ${stateClass}">${esc(p.state)}</span></td>
+          <td class="num mono">${pid}</td>
+          <td><strong>${name}</strong></td>
+          <td>${user}</td>
+          <td><span class="badge ${stateClass}">${state}</span></td>
           <td class="num"><span class="badge ${cpuVal >= 50 ? 'badge-warn' : ''}">${cpuVal.toFixed(1)}%</span></td>
           <td class="num">${fmtBytes(p.rss)}</td>
+          <td class="proc-actions-cell">${action}</td>
         </tr>`;
       }).join('')
-    : `<tr><td colspan="6" class="empty-row">${all.length ? '没有匹配的进程' : '未读取到进程信息'}</td></tr>`;
+    : `<tr><td colspan="7" class="empty-row">${all.length ? '没有匹配的进程' : '未读取到进程信息'}</td></tr>`;
+}
+
+function setProcessResult(kind, html) {
+  const el = $('#processes-result');
+  if (!el) return;
+  if (!html) {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  el.hidden = false;
+  el.innerHTML = `<div class="result-banner ${kind}">${html}</div>`;
+}
+
+function closeDialog(id) {
+  const dialog = $(id);
+  if (dialog && dialog.open) dialog.close();
+}
+
+function showFormError(id, message) {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = message;
+  el.hidden = !message;
+}
+
+function onProcessesBodyClick(event) {
+  const btn = event.target.closest('.proc-kill-btn');
+  if (!btn) return;
+  const dialog = $('#process-kill-dialog');
+  const form = $('#process-kill-form');
+  const desc = `将结束进程 ${btn.dataset.name || '未知'}（PID ${btn.dataset.pid}，用户 ${btn.dataset.user || '—'}，状态 ${btn.dataset.state || '—'}）。`;
+  form.dataset.pid = btn.dataset.pid || '';
+  $('#process-kill-desc').textContent = desc;
+  const radio = form.querySelector('input[name="proc-signal"][value="TERM"]');
+  if (radio) radio.checked = true;
+  showFormError('#process-kill-error', '');
+  const submit = $('#process-kill-submit');
+  submit.disabled = false;
+  submit.textContent = '确认结束';
+  if (dialog && typeof dialog.showModal === 'function') {
+    dialog.showModal();
+  } else if (window.confirm(desc)) {
+    api('/api/processes/kill', { method: 'POST', body: { pid: Number(btn.dataset.pid), signal: 'TERM' } })
+      .then((res) => {
+        setProcessResult('ok', `<strong>已结束</strong> ${esc(res.message)}`);
+        showToast(res.message, 'ok');
+        loadProcesses();
+      })
+      .catch((ex) => showToast(ex.message, 'fail'));
+  }
+}
+
+async function onProcessKillSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const pid = Number(form.dataset.pid);
+  const picked = form.querySelector('input[name="proc-signal"]:checked');
+  const signal = picked ? picked.value : 'TERM';
+  if (!Number.isInteger(pid) || pid <= 0) {
+    showFormError('#process-kill-error', '进程 PID 无效，请刷新列表后重试');
+    return;
+  }
+  showFormError('#process-kill-error', '');
+  const submit = $('#process-kill-submit');
+  submit.disabled = true;
+  submit.textContent = '正在结束…';
+  try {
+    const res = await api('/api/processes/kill', { method: 'POST', body: { pid, signal } });
+    closeDialog('#process-kill-dialog');
+    const filter = $('#processes-filter');
+    if (filter) filter.value = '';
+    setProcessResult('ok', `<strong>操作成功</strong> ${esc(res.message)}`);
+    showToast(res.message, 'ok');
+    await loadProcesses();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showFormError('#process-kill-error', ex.message);
+    showToast(ex.message, 'fail');
+  } finally {
+    submit.disabled = false;
+    submit.textContent = '确认结束';
+  }
+}
+
+function openProcessStartDialog() {
+  const dialog = $('#process-start-dialog');
+  const form = $('#process-start-form');
+  form.reset();
+  showFormError('#process-start-error', '');
+  const submit = $('#process-start-submit');
+  submit.disabled = false;
+  submit.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>启动';
+  if (dialog && typeof dialog.showModal === 'function') {
+    dialog.showModal();
+    setTimeout(() => $('#process-start-command')?.focus(), 30);
+  } else {
+    showToast('当前浏览器不支持弹窗，请更换现代浏览器', 'fail');
+  }
+}
+
+async function onProcessStartSubmit(event) {
+  event.preventDefault();
+  const command = $('#process-start-command').value.trim();
+  const workdir = $('#process-start-workdir').value.trim();
+  if (!command) {
+    showFormError('#process-start-error', '请输入要启动的命令');
+    $('#process-start-command')?.focus();
+    return;
+  }
+  showFormError('#process-start-error', '');
+  const submit = $('#process-start-submit');
+  submit.disabled = true;
+  submit.textContent = '正在启动…';
+  try {
+    const res = await api('/api/processes/start', { method: 'POST', body: { command, workdir } });
+    closeDialog('#process-start-dialog');
+    const kind = res.alive ? 'ok' : 'warn';
+    if (res.alive) {
+      setProcessResult(kind, `<strong>已启动进程</strong> PID ${esc(res.pid)} · 工作目录 <code>${esc(res.workdir || '—')}</code> · 日志 <code>${esc(res.log_path || '—')}</code>`);
+    } else {
+      setProcessResult(kind, `<strong>进程已提交但快速退出</strong> ${esc(res.message)}`);
+    }
+    showToast(res.message, res.alive ? 'ok' : 'warn', 5200);
+    const filter = $('#processes-filter');
+    if (filter) filter.value = res.alive ? String(res.pid) : '';
+    await loadProcesses();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showFormError('#process-start-error', ex.message);
+    showToast(ex.message, 'fail');
+  } finally {
+    submit.disabled = false;
+    submit.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>启动';
+  }
+}
+
+async function loadProcessLogs() {
+  const body = $('#process-log-body');
+  if (!body) return;
+  body.innerHTML = loadingHtml('正在读取启动日志…');
+  try {
+    const data = await api('/api/processes/log?lines=120');
+    const meta = `<p class="result-meta"><span>文件 <code>${esc(data.source || '')}</code></span>${data.truncated ? '<span class="badge badge-warn">内容已截断</span>' : ''}</p>`;
+    body.innerHTML = `${meta}<pre class="log-pre small-pre">${esc(data.content || '（空）')}</pre>`;
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    body.innerHTML = errorHtml('读取启动日志失败', ex.message);
+  }
+}
+
+function openProcessLogDialog() {
+  const dialog = $('#process-log-dialog');
+  if (!dialog || typeof dialog.showModal !== 'function') {
+    showToast('当前浏览器不支持弹窗，请更换现代浏览器', 'fail');
+    return;
+  }
+  dialog.showModal();
+  loadProcessLogs();
+}
+
+/* ---------- SSH terminal ---------- */
+
+const SSH_THEME = {
+  background: '#0b1220',
+  foreground: '#dbe7ff',
+  cursor: '#60a5fa',
+  cursorAccent: '#0b1220',
+  selectionBackground: 'rgba(96, 165, 250, 0.35)',
+  black: '#0b1220',
+  red: '#f87171',
+  green: '#4ade80',
+  yellow: '#fbbf24',
+  blue: '#60a5fa',
+  magenta: '#c084fc',
+  cyan: '#22d3ee',
+  white: '#e2e8f0',
+  brightBlack: '#64748b',
+  brightRed: '#fca5a5',
+  brightGreen: '#86efac',
+  brightYellow: '#fde68a',
+  brightBlue: '#93c5fd',
+  brightMagenta: '#d8b4fe',
+  brightCyan: '#67e8f9',
+  brightWhite: '#f8fafc',
+};
+
+function sshSetStatus(kind, text) {
+  const el = $('#ssh-status');
+  if (!el) return;
+  const cls = kind === 'ok' ? 'badge-ok' : kind === 'warn' ? 'badge-warn' : kind === 'danger' ? 'badge-danger' : '';
+  el.className = `badge ${cls}`.trim();
+  el.textContent = text;
+}
+
+function updateSSHButtons() {
+  const { connected, connecting, term, opened } = state.ssh;
+  const connect = $('#ssh-connect-btn');
+  const disconnect = $('#ssh-disconnect-btn');
+  const clear = $('#ssh-clear-btn');
+  if (connect) {
+    connect.disabled = connecting || connected;
+    connect.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>${opened ? '重新连接' : '连接终端'}`;
+  }
+  if (disconnect) disconnect.hidden = !(connected || connecting);
+  if (clear) clear.disabled = !term;
+}
+
+async function loadSSHInfo() {
+  const meta = $('#ssh-meta');
+  const notice = $('#ssh-notice');
+  try {
+    const info = await api('/api/ssh/info');
+    state.ssh.info = info;
+    if (meta) {
+      meta.textContent = `${info.user}@${info.hostname} · Shell ${info.shell || '—'}`;
+    }
+    if (notice) {
+      notice.innerHTML = info.tls
+        ? '<div class="result-banner ok"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>当前通过 HTTPS 加密连接，终端通信受到保护。</div>'
+        : '<div class="result-banner warn"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>当前面板使用 HTTP 访问，SSH 终端输入将以明文传输。建议启用 HTTPS 或仅在可信网络中使用。</div>';
+    }
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    if (meta) meta.textContent = '读取终端环境失败';
+    showToast(ex.message, 'fail');
+  }
+  if (typeof window.Terminal === 'undefined') {
+    const btn = $('#ssh-connect-btn');
+    if (btn) btn.disabled = true;
+    if (notice) {
+      notice.insertAdjacentHTML('beforeend', '<div class="result-banner fail"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>终端组件加载失败，请刷新页面重试。</div>');
+    }
+  }
+  updateSSHButtons();
+  requestAnimationFrame(fitAndResizeSSH);
+}
+
+function ensureSSHTerminal() {
+  if (state.ssh.term) return true;
+  if (typeof window.Terminal === 'undefined') {
+    showToast('终端组件未加载，请刷新页面重试', 'fail');
+    return false;
+  }
+  const wrap = $('#ssh-terminal-wrap');
+  const host = $('#ssh-terminal');
+  if (!wrap || !host) return false;
+  const term = new window.Terminal({
+    cursorBlink: true,
+    scrollback: 3000,
+    fontSize: 14,
+    fontFamily: '"JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace',
+    theme: SSH_THEME,
+  });
+  let fit = null;
+  if (window.FitAddon && window.FitAddon.FitAddon) {
+    fit = new window.FitAddon.FitAddon();
+    term.loadAddon(fit);
+  }
+  wrap.hidden = false;
+  const placeholder = $('#ssh-placeholder');
+  if (placeholder) placeholder.hidden = true;
+  term.open(host);
+  state.ssh.term = term;
+  state.ssh.fit = fit;
+  state.ssh.opened = true;
+  term.onData((data) => {
+    const ws = state.ssh.ws;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'input', data }));
+    }
+  });
+  term.onResize(() => {
+    const ws = state.ssh.ws;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+    }
+  });
+  updateSSHButtons();
+  return true;
+}
+
+function fitAndResizeSSH() {
+  const { term, fit } = state.ssh;
+  const wrap = $('#ssh-terminal-wrap');
+  if (!term || !wrap || wrap.hidden || !wrap.offsetWidth) return;
+  try {
+    if (fit) fit.fit();
+  } catch (_) { /* ignore */ }
+}
+
+function scheduleSSHResize() {
+  if (state.route !== 'ssh') return;
+  const app = $('#app-view');
+  if (app && app.hidden) return;
+  if (state.ssh.resizeTimer) clearTimeout(state.ssh.resizeTimer);
+  state.ssh.resizeTimer = setTimeout(() => {
+    state.ssh.resizeTimer = null;
+    fitAndResizeSSH();
+  }, 80);
+}
+
+function connectSSH() {
+  if (state.ssh.connecting || state.ssh.connected) return;
+  if (!ensureSSHTerminal()) return;
+  const term = state.ssh.term;
+  state.ssh.connecting = true;
+  state.ssh.manualClose = false;
+  sshSetStatus('warn', '连接中…');
+  updateSSHButtons();
+  fitAndResizeSSH();
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const params = new URLSearchParams({
+    csrf: state.csrf,
+    cols: String(term.cols || 100),
+    rows: String(term.rows || 30),
+  });
+  let ws;
+  try {
+    ws = new WebSocket(`${proto}//${location.host}/api/ssh/ws?${params.toString()}`);
+  } catch (_) {
+    state.ssh.connecting = false;
+    sshSetStatus('danger', '连接失败');
+    updateSSHButtons();
+    showToast('无法创建终端连接', 'fail');
+    return;
+  }
+  ws.binaryType = 'arraybuffer';
+  state.ssh.ws = ws;
+  ws.onopen = () => {
+    if (state.ssh.ws !== ws) return;
+    state.ssh.connecting = false;
+    state.ssh.connected = true;
+    sshSetStatus('ok', '已连接');
+    updateSSHButtons();
+    fitAndResizeSSH();
+    requestAnimationFrame(() => {
+      fitAndResizeSSH();
+      if (term) term.focus();
+    });
+  };
+  ws.onmessage = (event) => {
+    if (state.ssh.ws !== ws || !term) return;
+    if (typeof event.data === 'string') term.write(event.data);
+    else term.write(new Uint8Array(event.data));
+  };
+  ws.onerror = () => {
+    if (state.ssh.ws !== ws) return;
+    showToast('SSH 终端连接失败，请确认已登录且服务正常', 'fail');
+  };
+  ws.onclose = (event) => {
+    if (state.ssh.ws !== ws) return;
+    const wasManual = state.ssh.manualClose;
+    state.ssh.ws = null;
+    state.ssh.connecting = false;
+    state.ssh.connected = false;
+    state.ssh.manualClose = false;
+    const reason = event.reason || '';
+    if (wasManual) {
+      sshSetStatus('', '未连接');
+      term.write('\r\n\x1b[90m[已断开终端连接]\x1b[0m\r\n');
+    } else {
+      sshSetStatus('', '已断开');
+      term.write(`\r\n\x1b[33m[终端连接已断开${reason ? `：${reason}` : ''}]\x1b[0m\r\n`);
+      if (event.code !== 1000) showToast(reason || 'SSH 终端连接已断开', 'fail');
+    }
+    updateSSHButtons();
+  };
+}
+
+function disconnectSSH(silent = false) {
+  const ssh = state.ssh;
+  if (!ssh) return;
+  const ws = ssh.ws;
+  const hadSession = Boolean(ws || ssh.connected || ssh.connecting);
+  if (ws) {
+    ssh.manualClose = true;
+    try {
+      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close(1000, '用户断开');
+    } catch (_) { /* ignore */ }
+  }
+  ssh.ws = null;
+  ssh.connecting = false;
+  ssh.connected = false;
+  if (!silent && hadSession && ssh.term) {
+    ssh.term.write('\r\n\x1b[90m[已断开终端连接]\x1b[0m\r\n');
+  }
+  ssh.manualClose = false;
+  sshSetStatus('', ssh.opened ? '已断开' : '未连接');
+  updateSSHButtons();
+}
+
+function clearSSH() {
+  const term = state.ssh.term;
+  if (!term) return;
+  term.clear();
+  if (state.ssh.connected) term.focus();
 }
 
 /* ---------- Network tools ---------- */
@@ -1571,6 +2001,28 @@ function bindEvents() {
 
   $('#ports-filter').addEventListener('input', renderPorts);
   $('#processes-filter').addEventListener('input', renderProcesses);
+
+  $('#processes-body').addEventListener('click', onProcessesBodyClick);
+  $('#process-start-btn').addEventListener('click', openProcessStartDialog);
+  $('#process-kill-form').addEventListener('submit', onProcessKillSubmit);
+  $('#process-kill-cancel').addEventListener('click', () => closeDialog('#process-kill-dialog'));
+  $('#process-start-form').addEventListener('submit', onProcessStartSubmit);
+  $('#process-start-cancel').addEventListener('click', () => closeDialog('#process-start-dialog'));
+  $('#process-start-command').addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      event.preventDefault();
+      $('#process-start-form').requestSubmit();
+    }
+  });
+  $('#process-log-btn').addEventListener('click', openProcessLogDialog);
+  $('#process-log-close').addEventListener('click', () => closeDialog('#process-log-dialog'));
+  $('#process-log-done').addEventListener('click', () => closeDialog('#process-log-dialog'));
+  $('#process-log-refresh').addEventListener('click', loadProcessLogs);
+
+  $('#ssh-connect-btn').addEventListener('click', connectSSH);
+  $('#ssh-disconnect-btn').addEventListener('click', () => disconnectSSH(false));
+  $('#ssh-clear-btn').addEventListener('click', clearSSH);
+  window.addEventListener('resize', scheduleSSHResize);
 
   $('#firewall-form').addEventListener('submit', (event) => {
     event.preventDefault();

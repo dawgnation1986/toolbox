@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#ffffff">
 <title>Miyuku Toolbox · 云服务器工具箱，一条 curl 就装好</title>
-<meta name="description" content="Miyuku Toolbox 是一款单文件、零依赖的 Linux 云服务器工具箱：curl 一键安装，sudo toolbox 打开 16 项数字菜单；系统巡检、防火墙自动放行、宝塔 / 1Panel / 云厂商检测、9 个运维工具、检查更新与自动更新；Web 面板默认关闭，初始化可用默认配置一键开启。">
+<meta name="description" content="Miyuku Toolbox 是一款单文件、自托管的 Linux 云服务器工具箱：curl 一键安装，sudo toolbox 打开 16 项数字菜单；系统巡检、防火墙自动放行、宝塔 / 1Panel / 云厂商检测、进程管理、内置 Web SSH 终端、检查更新与自动更新；Web 面板默认关闭，初始化可用默认配置一键开启。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Cpath d='M17 20l13 12-13 12M34 44h13' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -241,9 +241,9 @@
     <section class="hero">
       <div class="wrap">
         <div>
-          <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Go 单文件 · v1.2.1 · 16 项运维功能</span>
+          <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Go 单文件 · v1.2.2 · 16 项运维功能</span>
           <h1>云服务器工具箱，<br><em>一条 curl</em> 就装好。</h1>
-          <p class="hero-lead">Miyuku Toolbox 把系统巡检、防火墙放行、建站环境检测、备份恢复和检查更新装进一个零依赖的二进制文件。安装后在 SSH 运行 <code>sudo toolbox</code> 打开 16 项数字菜单；Web 管理面板默认关闭，在菜单里初始化时可用默认配置一键开启，自动生成随机密码并尽量自动放行端口。</p>
+          <p class="hero-lead">Miyuku Toolbox 把系统巡检、防火墙放行、建站环境检测、备份恢复、进程管理、Web SSH 终端和检查更新装进一个静态二进制文件。安装后在 SSH 运行 <code>sudo toolbox</code> 打开 16 项数字菜单；Web 管理面板默认关闭，在菜单里初始化时可用默认配置一键开启，自动生成随机密码并尽量自动放行端口。</p>
           <div class="cmd-box">
             <code id="hero-cmd">curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/install.sh | sudo bash</code>
             <button type="button" class="btn btn-primary btn-sm" data-copy="#hero-cmd">复制命令</button>
@@ -271,7 +271,7 @@
 
     <div class="stripe" aria-label="项目数据">
       <div class="wrap">
-        <div class="stripe-item"><strong>7.5 MB</strong><span>单二进制，内嵌前端</span></div>
+        <div class="stripe-item"><strong>7.6 MB</strong><span>单二进制，内嵌前端</span></div>
         <div class="stripe-item"><strong>16 项</strong><span>终端数字菜单</span></div>
         <div class="stripe-item"><strong>13+</strong><span>运维与诊断能力</span></div>
         <div class="stripe-item"><strong>默认 0</strong><span>开放端口，SSH 开启面板</span></div>
@@ -300,6 +300,16 @@
             <span class="f-icon"><svg class="icon"><use href="#ic-lock"/></svg></span>
             <h3>终端菜单 · 16 项</h3>
             <p><code>sudo toolbox</code>（或 <code>sudo tb</code>）打开数字菜单：系统概览、巡检、初始化、软件包、防火墙、网络诊断、端口、进程、磁盘、服务、日志、建站环境、SSH 审计、备份、更新、Web 面板；终端输出按语义着色：警告黄、危险红、提示蓝、成功绿。</p>
+          </article>
+          <article class="feature">
+            <span class="f-icon"><svg class="icon"><use href="#ic-procs"/></svg></span>
+            <h3>进程管理 · 结束 / 启动</h3>
+            <p>列出服务器进程并按 CPU / 内存排序，支持筛选、正常结束（SIGTERM）或强制杀死（SIGKILL），也能后台启动新命令并查看启动日志；禁止结束 PID 1 与面板自身。</p>
+          </article>
+          <article class="feature">
+            <span class="f-icon"><svg class="icon"><use href="#ic-terminal"/></svg></span>
+            <h3>内置 Web SSH 终端</h3>
+            <p>基于 xterm.js + WebSocket + PTY 的浏览器终端，登录后直接操作服务器 Shell，支持命令历史、Tab 补全和彩色输出；HTTP 访问时明确提示明文风险，最多 8 个并发会话。</p>
           </article>
           <article class="feature">
             <span class="f-icon"><svg class="icon"><use href="#ic-shield"/></svg></span>
@@ -345,7 +355,7 @@
         <div class="sec-head">
           <p class="kicker">Interface</p>
           <h2>终端菜单和 Web 面板，都清爽好用</h2>
-          <p>SSH 里运行 <code>sudo toolbox</code> 进入 16 项终端数字菜单；Web 面板有 9 个导航页和 9 个运维工具标签页，白色为主、蓝色点缀的扁平设计，原生 HTML / CSS / JS 内嵌进二进制，没有构建步骤和外部 CDN。</p>
+          <p>SSH 里运行 <code>sudo toolbox</code> 进入 16 项终端数字菜单；Web 面板有 10 个导航页和 9 个运维工具标签页，白色为主、蓝色点缀的扁平设计；原生 HTML / CSS / JS 与 xterm.js 本地内嵌进二进制，没有构建步骤和外部 CDN。</p>
         </div>
         <div class="gallery">
           <figure class="gallery-item wide">
@@ -367,6 +377,14 @@
           <figure class="gallery-item crop">
             <img src="screenshots/tools-disk.png" width="1440" height="1352" alt="运维工具页：磁盘目录占用与大文件查找">
             <figcaption><strong>运维工具</strong><span>磁盘与大文件 · 服务 · 日志 · 测速 · 备份</span></figcaption>
+          </figure>
+          <figure class="gallery-item crop">
+            <img src="screenshots/processes.png" width="1440" height="1000" alt="进程管理页：进程列表、CPU 与内存占用、结束进程和启动进程按钮">
+            <figcaption><strong>进程管理</strong><span>搜索 · 结束进程 · 后台启动 · 启动日志</span></figcaption>
+          </figure>
+          <figure class="gallery-item crop">
+            <img src="screenshots/ssh.png" width="1440" height="1000" alt="SSH 终端页：浏览器内直接操作服务器 Shell，支持彩色输出与 HTTP 明文警告">
+            <figcaption><strong>Web SSH 终端</strong><span>xterm.js · PTY 交互 · HTTP 明文提示</span></figcaption>
           </figure>
           <figure class="gallery-item crop">
             <img src="screenshots/update.png" width="1440" height="1000" alt="系统更新页：检查 GitHub Release 新版本与自动更新开关">
@@ -443,7 +461,7 @@
             </div>
             <div class="sec-item">
               <span class="icon-wrap"><svg class="icon"><use href="#ic-server"/></svg></span>
-              <div><strong>最小化运行权限</strong><span>systemd 单元启用 NoNewPrivileges 与 PrivateTmp；Web 端不提供任意命令执行与文件管理器，只提供白名单化运维动作（服务启停、防火墙放行、初始化、备份恢复、更新），破坏性操作使用原生 <code>&lt;dialog&gt;</code> 二次确认。</span></div>
+              <div><strong>高权限操作明确边界</strong><span>systemd 单元启用 NoNewPrivileges 与 PrivateTmp；Web 面板不提供文件管理器，Web SSH 终端与进程启停以面板用户身份运行为高权限功能：仅登录管理员可用，WebSocket 校验会话、CSRF 与同源 Origin，进程操作禁止 PID 1 与面板自身。HTTP 访问终端会明文提示，公网使用请启用 HTTPS、通过 Nginx 本机反代或 SSH 隧道访问。</span></div>
             </div>
             <div class="sec-item">
               <span class="icon-wrap"><svg class="icon"><use href="#ic-net"/></svg></span>
@@ -454,11 +472,11 @@
         <aside class="stack-card">
           <h3>技术栈与前端知识库</h3>
           <ul class="stack-list">
-            <li><b>后端</b><span>Go 1.23 · 标准库 HTTP · 无第三方依赖 · 单静态二进制</span></li>
-            <li><b>前端</b><span>原生 HTML / CSS / JS · <code>embed</code> 内嵌 · 无构建步骤与外部 CDN</span></li>
-            <li><b>界面</b><span>16 项终端数字菜单 + Web 9 个导航页 / 9 个运维工具标签页（白色主色、蓝色点缀、扁平化设计；响应式侧栏与可横向滚动表格）</span></li>
+            <li><b>后端</b><span>Go 1.23 · 标准库 HTTP · gorilla/websocket + creack/pty · 单静态二进制</span></li>
+            <li><b>前端</b><span>原生 HTML / CSS / JS + xterm.js（本地内嵌）· <code>embed</code> 内嵌 · 无构建步骤与外部 CDN</span></li>
+            <li><b>界面</b><span>16 项终端数字菜单 + Web 10 个导航页 / 9 个运维工具标签页（白色主色、蓝色点缀、扁平化设计；响应式侧栏与可横向滚动表格）</span></li>
             <li><b>规范</b><span>参考 GoogleChrome/modern-web-guidance：原生表单 autocomplete、<code>&lt;dialog&gt;</code>、<code>popover="manual"</code> 通知、容器与网格布局</span></li>
-            <li><b>部署</b><span>systemd 服务 + 自动更新 timer · 配置权限 0600 · 支持 Linux amd64 / arm64 · 当前版本 v1.2.1</span></li>
+            <li><b>部署</b><span>systemd 服务 + 自动更新 timer · 配置权限 0600 · 支持 Linux amd64 / arm64 · 当前版本 v1.2.2</span></li>
           </ul>
           <p class="stack-note">仓库：<a href="https://github.com/dawgnation1986/toolbox" rel="noopener">github.com/dawgnation1986/toolbox</a><br>发布包：<a href="https://github.com/dawgnation1986/toolbox/releases" rel="noopener">Releases</a> · 许可证：MIT</p>
         </aside>
