@@ -1471,6 +1471,11 @@ th.num {
   max-height: 220px;
 }
 
+.log-pre + p,
+.log-pre + .result-meta {
+  margin-top: 12px;
+}
+
 .compact-form {
   flex-wrap: nowrap;
   align-items: flex-end;
