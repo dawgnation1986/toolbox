@@ -6,3 +6,7 @@ dist/
 toolbox
 # 临时截图
 _mobile-*.png
+
+# 在线安装运行时文件
+online/config.php
+online/vendor/

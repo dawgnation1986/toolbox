@@ -1,0 +1,11 @@
+{
+  "name": "dawgnation1986/toolbox-online-installer",
+  "description": "SSH online installer for Miyuku Toolbox",
+  "require": {
+    "php": ">=8.0",
+    "phpseclib/phpseclib": "^3.0"
+  },
+  "config": {
+    "optimize-autoloader": true
+  }
+}

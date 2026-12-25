@@ -197,6 +197,11 @@
     html { scroll-behavior: auto; }
     * { transition: none !important; }
   }
+  .online-callout { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 0 0 26px; padding: 18px 20px; border: 1px solid var(--blue-200); border-radius: 16px; background: linear-gradient(135deg, #f5f9ff, #eef4ff); }
+  .online-callout strong { display: block; font-size: 16px; color: var(--ink); margin-bottom: 3px; }
+  .online-callout span { display: block; font-size: 13.5px; color: var(--ink-2); line-height: 1.65; }
+  .online-callout .btn { flex: none; }
+  @media (max-width: 760px) { .online-callout { flex-direction: column; align-items: flex-start; } }
 </style>
 </head>
 <body>
@@ -211,10 +216,11 @@
         <a href="#preview">界面</a>
         <a href="#install">安装</a>
         <a href="#security">安全</a>
+        <a href="https://toolbox.miyuku.dpdns.org/online/">在线安装</a>
       </nav>
       <div class="header-cta">
         <a class="btn btn-outline btn-sm" href="https://github.com/dawgnation1986/toolbox" rel="noopener">GitHub</a>
-        <a class="btn btn-primary btn-sm" href="#install">立即安装</a>
+        <a class="btn btn-primary btn-sm" href="https://toolbox.miyuku.dpdns.org/online/">在线安装</a>
       </div>
     </div>
   </header>
@@ -248,7 +254,8 @@
             <span><svg class="icon"><use href="#ic-check"/></svg>MIT 开源</span>
           </div>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="#install">查看安装步骤<svg class="icon"><use href="#ic-arrow"/></svg></a>
+            <a class="btn btn-primary" href="https://toolbox.miyuku.dpdns.org/online/">SSH 在线安装<svg class="icon"><use href="#ic-arrow"/></svg></a>
+            <a class="btn btn-outline" href="#install">查看安装步骤</a>
             <a class="btn btn-outline" href="https://github.com/dawgnation1986/toolbox" rel="noopener">浏览源码</a>
           </div>
         </div>
@@ -283,6 +290,11 @@
             <span class="f-icon"><svg class="icon"><use href="#ic-terminal"/></svg></span>
             <h3>curl 一键安装</h3>
             <p>自动识别 x86_64 / aarch64，下载对应 Release，校验 SHA-256 后安装到 /usr/local/bin/toolbox，并创建 tb 快捷命令。</p>
+          </article>
+          <article class="feature">
+            <span class="f-icon"><svg class="icon"><use href="#ic-net"/></svg></span>
+            <h3>官网 SSH 在线安装</h3>
+            <p>不想敲命令？在官网在线安装页填写服务器 IP、SSH 端口、账号和密码，选择安装或卸载、是否开启面板，由官网通过 SSH 执行并实时回显日志；密码不写入数据库、不落盘。</p>
           </article>
           <article class="feature">
             <span class="f-icon"><svg class="icon"><use href="#ic-lock"/></svg></span>
@@ -371,6 +383,13 @@
           <h2>三步安装并开启面板</h2>
           <p>面板默认关闭，第二步在服务器 SSH 终端里运行命令，按菜单提示操作；随后在云厂商安全组放行对应端口即可访问。</p>
         </div>
+        <div class="online-callout">
+          <div>
+            <strong>不想自己敲命令？直接用官网在线安装</strong>
+            <span>填写服务器 IP / 域名、SSH 端口、账号和密码，选择「安装 / 升级」或「卸载」，可勾选安装后自动开启 0.0.0.0:8848 Web 面板；任务过程实时回显，密码只用于本次连接。</span>
+          </div>
+          <a class="btn btn-primary" href="https://toolbox.miyuku.dpdns.org/online/">打开在线安装<svg class="icon"><use href="#ic-arrow"/></svg></a>
+        </div>
         <div class="steps">
           <article class="step">
             <div class="step-num">1</div>
@@ -403,6 +422,7 @@
           </article>
         </div>
         <p class="install-foot"><strong>提示：</strong>想复用 <code>toolbox.miyuku.dpdns.org</code> 已部署的 Let's Encrypt 证书，可在自定义配置里把监听地址填 <code>127.0.0.1</code>、端口填 <code>8848</code>，再用宝塔站点 Nginx 反向代理到该端口。忘记密码、修改端口、开关面板都可以再次运行 <code>sudo toolbox</code> 在终端菜单里完成；<code>panel enable / disable / password</code> 仍保留作脚本模式。</p>
+        <p class="install-foot"><strong>卸载：</strong>执行 <code>curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/uninstall.sh | sudo sh</code> 可停止服务并移除 <code>toolbox</code> / <code>tb</code> 与自动更新定时器，保留 <code>/etc/toolbox</code> 配置；需要同时清除配置与备份，把命令中的 <code>sudo sh</code> 换成 <code>sudo env TOOLBOX_PURGE=1 sh</code>。也可以在官网在线安装页选择「卸载」。</p>
       </div>
     </section>
 

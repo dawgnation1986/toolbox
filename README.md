@@ -11,6 +11,7 @@ Miyuku Toolbox 是一个用 Go 编写的 Linux 服务器工具箱，单个约 7.
 ## 功能
 
 - **curl 一键安装**：自动识别 `x86_64` / `aarch64`，从 GitHub Releases 下载并校验 SHA-256，同时创建 `tb` 快捷命令。
+- **官网 SSH 在线安装 / 卸载**：打开 <https://toolbox.miyuku.dpdns.org/online/>，填写服务器 IP / 域名、SSH 端口、账号和密码，选择安装（可选自动开启 0.0.0.0:8848 面板）或卸载（可选清除配置），由官网通过 SSH 执行并实时回显日志；SSH 密码不写入数据库、不落盘。
 - **交互式终端菜单（16 项）**：`sudo toolbox` 进入数字菜单：系统概览、系统巡检、系统初始化与优化、软件安装与管理、防火墙与端口放行、网络与诊断、监听端口与进程、磁盘与大文件、systemd 服务、日志、建站环境与面板检测、SSH 安全审计、备份与恢复、检查更新与自动更新、Web 管理面板、帮助。
 - **默认关闭的 Web 面板**：只能从 SSH 终端菜单初始化开启，网页端不提供开启/关闭入口；`panel enable / disable / password` 保留作脚本模式。
 - **默认配置一键开启**：初始化时选「1) 一键默认配置开启」即可使用 `0.0.0.0:8848` + 随机密码并尝试自动放行端口；选「2) 自定义配置」时所有默认值已预填。
@@ -46,6 +47,8 @@ curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/install
 4. 将二进制安装到 `/usr/local/bin/toolbox`，并创建 `/usr/local/bin/tb` 快捷命令。
 
 > 面板此时**没有启动**，服务器上不会多出任何监听端口。
+
+不想敲命令也可以打开官网在线安装页：<https://toolbox.miyuku.dpdns.org/online/>，填写 SSH 主机、端口、账号和密码即可在线安装或卸载。
 
 ### 2. 通过 SSH 打开终端菜单并开启面板
 
@@ -105,9 +108,15 @@ sudo toolbox panel enable --listen 127.0.0.1 --port 8848   # 脚本模式：仅�
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/uninstall.sh | sudo sh
-# 同时删除 /etc/toolbox 配置：
-sudo TOOLBOX_PURGE=1 sh uninstall.sh
 ```
+
+卸载脚本会停止并移除 `toolbox.service`、`toolbox-update.service`、`toolbox-update.timer`，删除 `/usr/local/bin/toolbox` 与 `/usr/local/bin/tb`，保留 `/etc/toolbox` 配置。需要连同配置、备份与 Toolbox 写入的 sysctl 配置一起清除：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/uninstall.sh | sudo env TOOLBOX_PURGE=1 sh
+```
+
+也可以在官网在线安装页 <https://toolbox.miyuku.dpdns.org/online/> 选择「卸载」，勾选是否同时清除配置。
 
 ## 为什么选 Go
 
@@ -233,9 +242,10 @@ toolbox version
 │   ├── system/                  /proc 系统信息、端口、进程采集
 │   └── update/                  检查更新、自更新、自动更新 systemd timer
 ├── web/                         内嵌前端（HTML / CSS / JS / SVG）
+├── online/                      官网 SSH 在线安装 / 卸载（PHP + phpseclib + MySQL 任务表）
 ├── docs/                        官网落地页、截图、前端知识库评测
 ├── install.sh                   一键安装脚本
-├── uninstall.sh                 卸载脚本
+├── uninstall.sh                 卸载脚本（含自动更新 timer 清理）
 ├── build.sh                     双架构构建 + checksums
 └── .mwgrc                       关闭 Modern Web Guidance CLI 遥测
 ```
