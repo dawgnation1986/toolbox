@@ -105,7 +105,7 @@ sudo TOOLBOX_PURGE=1 sh uninstall.sh
 | --- | --- |
 | ![网络诊断](docs/screenshots/network.png) | ![监听端口](docs/screenshots/ports.png) |
 
-官网落地页源码在 [`docs/index.html`](docs/index.html)，可直接部署到 `toolbox.miyuku.dpdns.org`，也可通过 GitHub Pages 访问。页面同样采用白主蓝辅的扁平设计。
+官网落地页源码在 [`docs/index.html`](docs/index.html)，已通过 GitHub Pages 发布：<https://dawgnation1986.github.io/toolbox/>。页面同样采用白主蓝辅的扁平设计，也可直接部署到 `toolbox.miyuku.dpdns.org`。
 
 ![官网](docs/screenshots/site.png)
 
