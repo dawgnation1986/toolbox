@@ -12,7 +12,7 @@ if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
   systemctl daemon-reload >/dev/null 2>&1 || true
 fi
 
-rm -f /usr/local/bin/toolbox
+rm -f /usr/local/bin/toolbox /usr/local/bin/tb
 if [ "${TOOLBOX_PURGE:-0}" = "1" ]; then
   rm -rf /etc/toolbox
   echo "Miyuku Toolbox 已卸载，配置已清除。"

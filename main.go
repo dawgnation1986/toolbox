@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dawgnation1986/toolbox/internal/auth"
@@ -26,6 +27,14 @@ var version = "dev"
 
 func main() {
 	if len(os.Args) < 2 {
+		if isTerminal(os.Stdin) {
+			err := runMenu(false)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "错误:", err)
+				os.Exit(1)
+			}
+			return
+		}
 		usage()
 		os.Exit(2)
 	}
@@ -35,6 +44,8 @@ func main() {
 		fmt.Printf("toolbox %s\n", version)
 	case "help", "--help", "-h":
 		usage()
+	case "menu", "tui":
+		err = runMenu(false)
 	case "sysinfo":
 		err = cmdSysinfo(os.Args[2:])
 	case "ports":
@@ -46,7 +57,11 @@ func main() {
 	case "http":
 		err = cmdHTTP(os.Args[2:])
 	case "panel":
-		err = cmdPanel(os.Args[2:])
+		if len(os.Args) == 2 {
+			err = runMenu(true)
+		} else {
+			err = cmdPanel(os.Args[2:])
+		}
 	case "serve":
 		err = cmdServe()
 	default:
@@ -64,22 +79,25 @@ func usage() {
 	fmt.Print(`Miyuku Toolbox - 云服务器工具箱
 
 用法:
-  toolbox <命令> [参数]
+  sudo toolbox                    打开交互式终端菜单（推荐）
+  toolbox <命令> [参数]            直接执行单个命令
 
 命令:
+  menu                             打开交互式终端菜单
   sysinfo [--json]                 查看系统信息
   ports [--json]                   查看监听端口
   dns <域名> [--type A] [--json]     DNS 记录查询
   tcp <主机> <端口> [--timeout 3]    TCP 端口连通性检测
   http <URL> [--json]               HTTP / SSL 证书检测
-  panel enable [选项]               开启 Web 管理面板（需 root）
-  panel disable                    关闭 Web 管理面板（需 root）
+  panel                            打开 Web 管理面板菜单
   panel status                     查看面板状态
-  panel password [--password 密码]  重置面板密码（需 root）
+  panel enable [选项]               脚本模式：直接开启 Web 管理面板（需 root）
+  panel disable                    脚本模式：关闭 Web 管理面板（需 root）
+  panel password [--password 密码]  脚本模式：重置面板密码（需 root）
   serve                            前台运行面板（由 systemd 调用）
   version                          查看版本
 
-面板选项:
+面板脚本选项:
   --port 8848                      监听端口
   --listen 0.0.0.0                 监听地址（可设为 127.0.0.1 配合反向代理）
   --password <密码>                设置登录密码（至少 8 位；留空则自动生成）
@@ -87,14 +105,15 @@ func usage() {
 
 示例:
   curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/install.sh | sudo bash
-  sudo toolbox panel enable --port 8848
+  sudo toolbox
+  # 在菜单里选择「Web 管理面板」→「初始化并开启 Web 面板」
 `)
 }
 
 func cmdSysinfo(args []string) error {
 	fs := newFlagSet("sysinfo")
 	asJSON := fs.Bool("json", false, "输出 JSON")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlexible(fs, args); err != nil {
 		return err
 	}
 	ov := system.Collect()
@@ -117,7 +136,7 @@ func cmdSysinfo(args []string) error {
 func cmdPorts(args []string) error {
 	fs := newFlagSet("ports")
 	asJSON := fs.Bool("json", false, "输出 JSON")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlexible(fs, args); err != nil {
 		return err
 	}
 	ports := system.ListeningPorts()
@@ -139,7 +158,7 @@ func cmdDNS(args []string) error {
 	fs := newFlagSet("dns")
 	typ := fs.String("type", "A", "记录类型 A/AAAA/CNAME/MX/TXT/NS")
 	asJSON := fs.Bool("json", false, "输出 JSON")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlexible(fs, args, "type"); err != nil {
 		return err
 	}
 	if fs.NArg() < 1 {
@@ -162,7 +181,7 @@ func cmdDNS(args []string) error {
 func cmdTCP(args []string) error {
 	fs := newFlagSet("tcp")
 	timeout := fs.Int("timeout", 3, "超时秒数")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlexible(fs, args, "timeout"); err != nil {
 		return err
 	}
 	if fs.NArg() < 2 {
@@ -183,7 +202,7 @@ func cmdTCP(args []string) error {
 func cmdHTTP(args []string) error {
 	fs := newFlagSet("http")
 	asJSON := fs.Bool("json", false, "输出 JSON")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlexible(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() < 1 {
@@ -230,11 +249,23 @@ func requireRoot() error {
 	if os.Geteuid() == 0 || os.Getenv("TOOLBOX_CONFIG") != "" {
 		return nil
 	}
-	return errors.New("需要 root 权限，请使用: sudo toolbox " + strings.Join(os.Args[1:], " "))
+	cmd := "toolbox"
+	if len(os.Args) > 1 {
+		cmd = strings.Join(os.Args[1:], " ")
+	}
+	return errors.New("需要 root 权限，请使用: sudo " + cmd)
 }
 
 func useSystemd() bool {
 	return os.Geteuid() == 0 && os.Getenv("TOOLBOX_CONFIG") == "" && sysd.Available()
+}
+
+type enableResult struct {
+	cfg         config.Config
+	newPassword string
+	urls        []string
+	started     bool
+	systemd     bool
 }
 
 func panelEnable(args []string) error {
@@ -252,83 +283,96 @@ func panelEnable(args []string) error {
 	password := fs.String("password", "", "登录密码（至少 8 位，留空则沿用或自动生成）")
 	tlsCert := fs.String("tls-cert", cfg.Panel.TLSCert, "TLS 证书文件")
 	tlsKey := fs.String("tls-key", cfg.Panel.TLSKey, "TLS 私钥文件")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlexible(fs, args, "port", "listen", "password", "tls-cert", "tls-key"); err != nil {
 		return err
 	}
-	if *port < 1 || *port > 65535 {
-		return errors.New("端口必须在 1-65535 之间")
+	res, err := enablePanel(cfgPath, cfg, *port, *listen, *password, *tlsCert, *tlsKey)
+	if err != nil {
+		return err
 	}
-	if strings.TrimSpace(*listen) == "" {
-		return errors.New("监听地址不能为空")
+	printEnableResult(res, true)
+	return nil
+}
+
+func enablePanel(cfgPath string, cfg config.Config, port int, listen, password, tlsCert, tlsKey string) (enableResult, error) {
+	var res enableResult
+	listen = strings.TrimSpace(listen)
+	if port < 1 || port > 65535 {
+		return res, errors.New("端口必须在 1-65535 之间")
 	}
-	if (*tlsCert == "") != (*tlsKey == "") {
-		return errors.New("--tls-cert 和 --tls-key 必须同时提供")
+	if listen == "" {
+		return res, errors.New("监听地址不能为空")
 	}
-	if *tlsCert != "" {
-		if _, err := os.Stat(*tlsCert); err != nil {
-			return fmt.Errorf("证书文件不可读: %w", err)
+	if (tlsCert == "") != (tlsKey == "") {
+		return res, errors.New("--tls-cert 和 --tls-key 必须同时提供")
+	}
+	if tlsCert != "" {
+		if _, err := os.Stat(tlsCert); err != nil {
+			return res, fmt.Errorf("证书文件不可读: %w", err)
 		}
-		if _, err := os.Stat(*tlsKey); err != nil {
-			return fmt.Errorf("私钥文件不可读: %w", err)
+		if _, err := os.Stat(tlsKey); err != nil {
+			return res, fmt.Errorf("私钥文件不可读: %w", err)
 		}
 	}
 
 	newPassword := ""
-	if *password != "" {
-		if err := auth.ValidatePassword(*password); err != nil {
-			return err
+	if password != "" {
+		if err := auth.ValidatePassword(password); err != nil {
+			return res, err
 		}
-		hash, err := auth.HashPassword(*password)
+		hash, err := auth.HashPassword(password)
 		if err != nil {
-			return err
+			return res, err
 		}
 		cfg.Panel.PasswordHash = hash
-		newPassword = *password
+		newPassword = password
 	} else if cfg.Panel.PasswordHash == "" {
 		generated, err := auth.RandomPassword(16)
 		if err != nil {
-			return err
+			return res, err
 		}
 		hash, err := auth.HashPassword(generated)
 		if err != nil {
-			return err
+			return res, err
 		}
 		cfg.Panel.PasswordHash = hash
 		newPassword = generated
 	}
 
 	cfg.Panel.Enabled = true
-	cfg.Panel.Listen = *listen
-	cfg.Panel.Port = *port
-	cfg.Panel.TLSCert = *tlsCert
-	cfg.Panel.TLSKey = *tlsKey
+	cfg.Panel.Listen = listen
+	cfg.Panel.Port = port
+	cfg.Panel.TLSCert = tlsCert
+	cfg.Panel.TLSKey = tlsKey
 	if cfg.Panel.Username == "" {
 		cfg.Panel.Username = config.DefaultUser
 	}
 	if err := config.Save(cfgPath, cfg); err != nil {
-		return fmt.Errorf("写入配置失败: %w", err)
+		return res, fmt.Errorf("写入配置失败: %w", err)
 	}
 
 	started := false
+	usedSystemd := false
 	if useSystemd() {
+		usedSystemd = true
 		exe, err := os.Executable()
 		if err != nil {
-			return err
+			return res, err
 		}
 		if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = resolved
 		}
 		if err := sysd.WriteUnit(exe, cfgPath); err != nil {
-			return fmt.Errorf("写入 systemd 服务失败: %w", err)
+			return res, fmt.Errorf("写入 systemd 服务失败: %w", err)
 		}
 		if err := sysd.DaemonReload(); err != nil {
-			return err
+			return res, err
 		}
 		if err := sysd.Enable(); err != nil {
-			return err
+			return res, err
 		}
 		if err := sysd.Restart(); err != nil {
-			return err
+			return res, err
 		}
 		for i := 0; i < 15; i++ {
 			if sysd.IsActive() {
@@ -338,7 +382,7 @@ func panelEnable(args []string) error {
 			time.Sleep(200 * time.Millisecond)
 		}
 		if !started {
-			return errors.New("服务未能启动，请执行 journalctl -u toolbox -n 50 --no-pager 查看日志")
+			return res, errors.New("服务未能启动，请执行 journalctl -u toolbox -n 50 --no-pager 查看日志")
 		}
 	}
 
@@ -346,27 +390,42 @@ func panelEnable(args []string) error {
 	if cfg.Panel.TLSCert != "" {
 		scheme = "https"
 	}
-	urls := accessURLs(scheme, cfg.Panel.Listen, cfg.Panel.Port)
+	res = enableResult{
+		cfg:         cfg,
+		newPassword: newPassword,
+		urls:        accessURLs(scheme, cfg.Panel.Listen, cfg.Panel.Port),
+		started:     started,
+		systemd:     usedSystemd,
+	}
+	return res, nil
+}
+
+func printEnableResult(res enableResult, cli bool) {
+	cfg := res.cfg
 	fmt.Println("面板已开启。")
-	fmt.Printf("  访问地址: %s\n", urls[0])
-	for _, u := range urls[1:] {
-		fmt.Printf("  备用地址: %s\n", u)
+	for i, u := range res.urls {
+		if i == 0 {
+			fmt.Printf("  访问地址: %s\n", u)
+		} else {
+			fmt.Printf("  备用地址: %s\n", u)
+		}
 	}
 	fmt.Printf("  管理员账号: %s\n", cfg.Panel.Username)
-	if newPassword != "" {
-		fmt.Printf("  面板密码: %s   （仅本次显示，请妥善保存）\n", newPassword)
+	if res.newPassword != "" {
+		fmt.Printf("  面板密码: %s   （仅本次显示，请妥善保存）\n", res.newPassword)
 	} else {
-		fmt.Println("  面板密码: 保持不变（如需重置: sudo toolbox panel password）")
+		fmt.Println("  面板密码: 保持不变（如需重置可在终端菜单中操作）")
 	}
-	if !started {
+	if !res.started {
 		fmt.Println()
-		fmt.Println("未检测到可用的 systemd，面板进程尚未启动。请在前台或后台运行:")
-		fmt.Println("  sudo toolbox serve")
+		fmt.Println("未检测到可用的 systemd，面板进程尚未启动。")
+		fmt.Println("可在终端菜单选择「Web 管理面板 → 前台运行面板」，或运行: sudo toolbox serve")
 	}
 	fmt.Println()
 	fmt.Printf("请确认云厂商安全组和服务器防火墙已放行 TCP %d 端口。\n", cfg.Panel.Port)
-	fmt.Println("关闭面板: sudo toolbox panel disable")
-	return nil
+	if cli {
+		fmt.Println("以后管理面板：运行 sudo toolbox，选择「Web 管理面板」。")
+	}
 }
 
 func panelDisable() error {
@@ -378,6 +437,15 @@ func panelDisable() error {
 	if err != nil {
 		return err
 	}
+	if err := disablePanel(cfgPath, cfg); err != nil {
+		return err
+	}
+	fmt.Println("面板已关闭，监听端口已停止。")
+	fmt.Println("重新开启：运行 sudo toolbox，选择「Web 管理面板 → 初始化并开启 Web 面板」。")
+	return nil
+}
+
+func disablePanel(cfgPath string, cfg config.Config) error {
 	cfg.Panel.Enabled = false
 	if err := config.Save(cfgPath, cfg); err != nil {
 		return err
@@ -387,8 +455,6 @@ func panelDisable() error {
 			return err
 		}
 	}
-	fmt.Println("面板已关闭，监听端口已停止。")
-	fmt.Println("重新开启: sudo toolbox panel enable --port", cfg.Panel.Port)
 	return nil
 }
 
@@ -398,6 +464,11 @@ func panelStatus() error {
 	if err != nil {
 		return err
 	}
+	printPanelStatus(cfgPath, cfg)
+	return nil
+}
+
+func printPanelStatus(cfgPath string, cfg config.Config) {
 	state := "已关闭"
 	if cfg.Panel.Enabled {
 		state = "已开启"
@@ -429,7 +500,6 @@ func panelStatus() error {
 		urls := accessURLs(scheme, cfg.Panel.Listen, cfg.Panel.Port)
 		fmt.Printf("访问地址: %s\n", urls[0])
 	}
-	return nil
 }
 
 func panelPassword(args []string) error {
@@ -438,7 +508,7 @@ func panelPassword(args []string) error {
 	}
 	fs := newFlagSet("panel password")
 	password := fs.String("password", "", "新密码（至少 8 位，留空则自动生成）")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlexible(fs, args, "password"); err != nil {
 		return err
 	}
 	cfgPath := config.Path()
@@ -446,38 +516,47 @@ func panelPassword(args []string) error {
 	if err != nil {
 		return err
 	}
-	newPassword := *password
-	if newPassword == "" {
-		newPassword, err = auth.RandomPassword(16)
-		if err != nil {
-			return err
-		}
-	}
-	if err := auth.ValidatePassword(newPassword); err != nil {
-		return err
-	}
-	hash, err := auth.HashPassword(newPassword)
+	newPassword, restarted, err := resetPanelPassword(cfgPath, cfg, *password)
 	if err != nil {
 		return err
-	}
-	cfg.Panel.PasswordHash = hash
-	if err := config.Save(cfgPath, cfg); err != nil {
-		return err
-	}
-	restarted := false
-	if useSystemd() && cfg.Panel.Enabled && sysd.IsActive() {
-		if err := sysd.Restart(); err != nil {
-			return err
-		}
-		restarted = true
 	}
 	fmt.Printf("新密码: %s\n", newPassword)
 	if restarted {
 		fmt.Println("面板服务已重启，旧登录会话已失效。")
 	} else if cfg.Panel.Enabled {
-		fmt.Println("请重启 toolbox serve 后使新密码生效。")
+		fmt.Println("请重启面板服务后使新密码生效。")
 	}
 	return nil
+}
+
+func resetPanelPassword(cfgPath string, cfg config.Config, password string) (string, bool, error) {
+	newPassword := password
+	if newPassword == "" {
+		generated, err := auth.RandomPassword(16)
+		if err != nil {
+			return "", false, err
+		}
+		newPassword = generated
+	}
+	if err := auth.ValidatePassword(newPassword); err != nil {
+		return "", false, err
+	}
+	hash, err := auth.HashPassword(newPassword)
+	if err != nil {
+		return "", false, err
+	}
+	cfg.Panel.PasswordHash = hash
+	if err := config.Save(cfgPath, cfg); err != nil {
+		return "", false, err
+	}
+	restarted := false
+	if useSystemd() && cfg.Panel.Enabled && sysd.IsActive() {
+		if err := sysd.Restart(); err != nil {
+			return "", false, err
+		}
+		restarted = true
+	}
+	return newPassword, restarted, nil
 }
 
 func cmdServe() error {
@@ -487,10 +566,10 @@ func cmdServe() error {
 		return err
 	}
 	if !cfg.Panel.Enabled {
-		return errors.New("面板当前为关闭状态。请通过 SSH 执行: sudo toolbox panel enable --port 8848")
+		return errors.New("面板当前为关闭状态。请通过 SSH 运行 sudo toolbox，选择「Web 管理面板」初始化并开启")
 	}
 	if cfg.Panel.SessionKey == "" {
-		return errors.New("配置缺少 session_key，请重新执行 toolbox panel enable")
+		return errors.New("配置缺少 session_key，请重新在终端菜单初始化 Web 管理面板")
 	}
 	srv := server.New(cfg, version)
 	addr := net.JoinHostPort(cfg.Panel.Listen, strconv.Itoa(cfg.Panel.Port))
@@ -502,6 +581,39 @@ func newFlagSet(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	return fs
+}
+
+// parseFlexible 允许把 -flag 写在位置参数之后，例如 toolbox dns example.com --type MX。
+func parseFlexible(fs *flag.FlagSet, args []string, valueFlags ...string) error {
+	takesValue := make(map[string]bool, len(valueFlags))
+	for _, name := range valueFlags {
+		takesValue[name] = true
+	}
+	var flags, positional []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			positional = append(positional, args[i+1:]...)
+			break
+		}
+		if strings.HasPrefix(a, "-") && a != "-" && a != "--" {
+			flags = append(flags, a)
+			name := strings.TrimLeft(a, "-")
+			if strings.Contains(name, "=") {
+				continue
+			}
+			if takesValue[name] {
+				if i+1 >= len(args) {
+					return fmt.Errorf("参数 %s 缺少值", a)
+				}
+				i++
+				flags = append(flags, args[i])
+			}
+			continue
+		}
+		positional = append(positional, a)
+	}
+	return fs.Parse(append(flags, positional...))
 }
 
 func printJSON(v any) error {
@@ -604,19 +716,27 @@ func localIPs() []string {
 	return out
 }
 
+var publicIPCache struct {
+	sync.Once
+	ip string
+}
+
 func publicIP() string {
-	client := &http.Client{Timeout: 2 * time.Second}
-	for _, u := range []string{"https://api.ipify.org", "https://ipv4.icanhazip.com", "https://ifconfig.me/ip"} {
-		resp, err := client.Get(u)
-		if err != nil {
-			continue
+	publicIPCache.Do(func() {
+		client := &http.Client{Timeout: 2 * time.Second}
+		for _, u := range []string{"https://api.ipify.org", "https://ipv4.icanhazip.com", "https://ifconfig.me/ip"} {
+			resp, err := client.Get(u)
+			if err != nil {
+				continue
+			}
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, 64))
+			resp.Body.Close()
+			ip := strings.TrimSpace(string(body))
+			if net.ParseIP(ip) != nil {
+				publicIPCache.ip = ip
+				return
+			}
 		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64))
-		resp.Body.Close()
-		ip := strings.TrimSpace(string(body))
-		if net.ParseIP(ip) != nil {
-			return ip
-		}
-	}
-	return ""
+	})
+	return publicIPCache.ip
 }

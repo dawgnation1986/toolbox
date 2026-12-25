@@ -2,7 +2,7 @@
 
 > 云服务器工具箱：一条 `curl` 命令安装，Web 管理面板默认关闭，只能通过 SSH 开启。
 
-Miyuku Toolbox 是一个用 Go 编写的 Linux 服务器工具箱，单个约 6.3 MB 的静态二进制文件内嵌了 CLI 与 Web 管理面板。安装后不监听任何端口；在 SSH 中执行 `toolbox panel enable --port 8848` 后，才会启动服务并在 `服务器IP:端口` 上提供管理面板。
+Miyuku Toolbox 是一个用 Go 编写的 Linux 服务器工具箱，单个约 6.3 MB 的静态二进制文件内嵌了交互式终端菜单与 Web 管理面板。安装后不监听任何端口；在 SSH 中执行 `sudo toolbox`（或 `sudo tb`）打开终端菜单，选择「Web 管理面板 → 初始化并开启 Web 面板」后，才会启动服务并在 `服务器IP:端口` 上提供管理面板。
 
 界面采用**白色主色、蓝色点缀、扁平化设计**，没有外部 CDN、前端构建步骤或运行时依赖。
 
@@ -10,14 +10,15 @@ Miyuku Toolbox 是一个用 Go 编写的 Linux 服务器工具箱，单个约 6.
 
 ## 功能
 
-- **curl 一键安装**：自动识别 `x86_64` / `aarch64`，从 GitHub Releases 下载并校验 SHA-256。
-- **默认关闭的 Web 面板**：`panel enable / disable / password` 全部通过 SSH 操作，网页端不提供关闭入口。
+- **curl 一键安装**：自动识别 `x86_64` / `aarch64`，从 GitHub Releases 下载并校验 SHA-256，同时创建 `tb` 快捷命令。
+- **交互式终端菜单**：`sudo toolbox` 进入数字菜单，系统概览、网络诊断、监听端口、进程列表、Web 面板初始化/启停/改密/改端口全部可选，不需要记参数。
+- **默认关闭的 Web 面板**：只能从 SSH 终端菜单初始化开启，网页端不提供开启/关闭入口；`panel enable / disable / password` 保留作脚本模式。
 - **概览**：CPU 使用率与负载、内存、根目录磁盘、运行时间、磁盘列表、一键安装命令。
 - **系统信息**：操作系统、内核、CPU 型号、内存与 Swap、DNS、磁盘、网络接口。
 - **网络诊断**：DNS 记录（A / AAAA / CNAME / MX / TXT / NS）、TCP 端口连通性、HTTP 状态与 SSL 证书有效期/颁发者/加密套件。
 - **监听端口**：读取 `/proc/net/tcp*`，列出 `tcp` / `tcp6` 监听端口及所属进程。
 - **进程管理**：250ms 采样，按 CPU 占用排序展示进程列表。
-- **CLI**：`sysinfo`、`ports`、`dns`、`tcp`、`http`、`panel`，支持 `--json`。
+- **CLI**：`sudo toolbox` 进入菜单；`sysinfo`、`ports`、`dns`、`tcp`、`http`、`panel` 也可单独执行并支持 `--json`。
 - **安全**：PBKDF2-SHA256（210,000 次迭代）密码哈希、12 小时内存会话、CSRF 校验、登录限流、CSP 与安全响应头。
 - **双架构**：`linux/amd64` 与 `linux/arm64`。
 
@@ -34,33 +35,53 @@ curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/install
 1. 检查 Linux 与架构（`amd64` / `arm64`）；
 2. 获取最新 Release；
 3. 下载 `toolbox_<版本>_linux_<架构>.tar.gz` 并校验 `checksums.txt`；
-4. 将二进制安装到 `/usr/local/bin/toolbox`。
+4. 将二进制安装到 `/usr/local/bin/toolbox`，并创建 `/usr/local/bin/tb` 快捷命令。
 
 > 面板此时**没有启动**，服务器上不会多出任何监听端口。
 
-### 2. 通过 SSH 开启面板
+### 2. 通过 SSH 打开终端菜单并开启面板
 
 ```bash
-sudo toolbox panel enable --port 8848
+sudo toolbox
+# 也可以输入 sudo tb
 ```
 
-执行后会：
+进入菜单后选择：
 
-- 生成 16 位随机密码（只在本次输出中显示一次）或使用 `--password` 指定的密码；
-- 写入 `/etc/toolbox/config.json`（权限 `0600`）；
-- 在 systemd 环境下写入并启动 `toolbox.service`；
-- 输出访问地址，例如 `http://服务器IP:8848/`。
+```text
+5) Web 管理面板（初始化 / 开启 / 关闭）
+  → 1) 初始化并开启 Web 面板
+```
 
-请在云厂商安全组和服务器防火墙放行对应 TCP 端口。
+按提示依次确认：
 
-### 3. 常用面板命令
+- **监听地址**：直接回车监听 `0.0.0.0`；如果只通过宝塔 / Nginx 反代访问，填 `127.0.0.1`；
+- **面板端口**：直接回车使用默认 `8848`，也可以自定义；
+- **登录密码**：留空自动生成 16 位随机密码（只显示一次），或输入至少 8 位的自定义密码。
+
+完成后会写入 `/etc/toolbox/config.json`（权限 `0600`），在 systemd 环境下自动写入并启动 `toolbox.service`，并输出访问地址，例如 `http://服务器IP:8848/`。请在云厂商安全组和服务器防火墙放行对应 TCP 端口。
+
+之后查看状态、重置密码、修改端口 / 监听地址、关闭面板都可以在同一菜单里完成；没有 systemd 的环境可以选择「前台运行面板」，或执行 `sudo toolbox serve`。
+
+### 3. 面板菜单与脚本模式
+
+```text
+5) Web 管理面板
+  1) 查看访问地址与运行状态
+  2) 重置登录密码
+  3) 修改端口 / 监听地址
+  4) 关闭 Web 面板
+  5) 前台运行面板（调试 / 无 systemd 时）
+```
+
+`panel enable / disable / password` 仍然保留，适合写自动化脚本，平时不用记：
 
 ```bash
 sudo toolbox panel status                 # 查看状态、端口、systemd 状态
-sudo toolbox panel enable --port 8848     # 开启（自定义端口）
-sudo toolbox panel disable                # 关闭并停止监听
-sudo toolbox panel password               # 重置为新的随机密码并重启服务
-sudo toolbox panel enable --listen 127.0.0.1 --port 8848   # 仅本机监听，配合 Nginx 反代
+sudo toolbox panel enable --port 8848     # 脚本模式：直接开启
+sudo toolbox panel disable                # 脚本模式：关闭并停止监听
+sudo toolbox panel password               # 脚本模式：重置为新的随机密码并重启服务
+sudo toolbox panel enable --listen 127.0.0.1 --port 8848   # 脚本模式：仅本机监听，配合 Nginx 反代
 ```
 
 `panel enable` 的完整选项：
@@ -95,7 +116,11 @@ sudo TOOLBOX_PURGE=1 sh uninstall.sh
 
 ## 界面
 
-白色为主、蓝色为辅，卡片 + 细边框的扁平风格；响应式布局，窄屏下侧栏变为顶部可横向滑动的导航。
+终端菜单（`sudo toolbox`）：
+
+![终端菜单](docs/screenshots/menu.png)
+
+Web 面板白色为主、蓝色为辅，卡片 + 细边框的扁平风格；响应式布局，窄屏下侧栏变为顶部可横向滑动的导航。
 
 | 登录 | 系统信息 |
 | --- | --- |
@@ -112,7 +137,7 @@ sudo TOOLBOX_PURGE=1 sh uninstall.sh
 ## 安全设计
 
 - **默认关闭**：安装脚本只放二进制，不启动服务、不开放端口。`serve` 在 `enabled=false` 时直接退出。
-- **SSH 独占管理**：Web 面板没有开启/关闭/改密接口，只能通过服务器上的 CLI 操作。
+- **SSH 独占管理**：Web 面板没有开启/关闭/改密接口，只能通过服务器上的 SSH 终端菜单或 CLI 操作。
 - **密码存储**：PBKDF2-HMAC-SHA256，210,000 次迭代，16 字节随机盐；比较使用常量时间。
 - **会话**：32 字节随机 Token，仅存内存，HttpOnly + SameSite=Strict Cookie，12 小时过期；重启服务或重置密码后全部失效。
 - **CSRF**：所有写接口要求 `X-CSRF-Token`，与当前会话绑定并做常量时间比较。
@@ -122,12 +147,12 @@ sudo TOOLBOX_PURGE=1 sh uninstall.sh
 - **最小功能面**：只读系统信息，不提供文件管理、终端或任意命令执行。
 
 > 直接使用 `http://IP:端口` 时流量为明文。公网长期使用建议二选一：
-> 1. `--tls-cert` / `--tls-key` 指定证书启用 HTTPS；
-> 2. `--listen 127.0.0.1` 后由宝塔 / Nginx 反向代理并复用已有 Let's Encrypt 证书。
+> 1. 脚本模式下 `--tls-cert` / `--tls-key` 指定证书启用 HTTPS，或菜单里初始化后由 Nginx 反代；
+> 2. 菜单初始化时监听地址填 `127.0.0.1`，由宝塔 / Nginx 反向代理并复用已有 Let's Encrypt 证书。
 
 ### 宝塔 Nginx 反向代理示例
 
-面板先只监听本机：
+面板先只监听本机：运行 `sudo toolbox` → `5) Web 管理面板` → `1) 初始化并开启 Web 面板`，监听地址填 `127.0.0.1`、端口填 `8848`；或者用脚本模式：
 
 ```bash
 sudo toolbox panel enable --listen 127.0.0.1 --port 8848
@@ -150,12 +175,14 @@ location / {
 ## CLI
 
 ```text
+sudo toolbox / toolbox menu              交互式终端菜单（推荐）
 toolbox sysinfo [--json]                 系统信息
 toolbox ports [--json]                   监听端口
 toolbox dns <域名> [--type A] [--json]    DNS 查询
 toolbox tcp <主机> <端口> [--timeout 3]   TCP 连通性检测
 toolbox http <URL> [--json]               HTTP / SSL 检测
-toolbox panel <enable|disable|status|password>
+toolbox panel                            Web 面板菜单
+toolbox panel <enable|disable|status|password>   脚本模式
 toolbox serve                             前台运行（systemd 调用）
 toolbox version
 ```
@@ -165,6 +192,7 @@ toolbox version
 ```text
 .
 ├── main.go                      CLI 与面板开关逻辑
+├── tui.go                       交互式终端菜单（数字菜单、Web 初始化向导）
 ├── internal/
 │   ├── auth/                    PBKDF2 密码哈希、随机密码
 │   ├── config/                  配置读写（/etc/toolbox/config.json）
@@ -204,15 +232,15 @@ toolbox version
 ```bash
 go test ./...
 go vet ./...
-go build -ldflags "-X main.version=1.0.0" -o dist/toolbox .
-./build.sh 1.0.0        # 生成 dist/toolbox_1.0.0_linux_{amd64,arm64}.tar.gz 与 checksums.txt
+go build -ldflags "-X main.version=1.1.0" -o dist/toolbox .
+./build.sh 1.1.0        # 生成 dist/toolbox_1.1.0_linux_{amd64,arm64}.tar.gz 与 checksums.txt
 ```
 
 本地不安装 systemd 服务调试面板：
 
 ```bash
 export TOOLBOX_CONFIG=/tmp/toolbox/config.json
-./dist/toolbox panel enable --port 18848 --password TestPass1234
+./dist/toolbox menu            # 或直接 ./dist/toolbox panel 进入 Web 面板菜单
 ./dist/toolbox serve
 ```
 

@@ -68,16 +68,18 @@ else
   cp "${TMPDIR}/toolbox" "${PREFIX}/bin/toolbox"
   chmod 0755 "${PREFIX}/bin/toolbox"
 fi
+ln -sf toolbox "${PREFIX}/bin/tb" 2>/dev/null || true
 
 say ""
 say "Miyuku Toolbox ${VERSION} 已安装到 ${PREFIX}/bin/toolbox"
 "${PREFIX}/bin/toolbox" version || true
 say ""
-say "面板默认关闭，请通过 SSH 手动开启:"
+say "面板默认关闭，不会监听任何端口。"
 if [ "$PREFIX" = "/usr/local" ]; then
-  say "  sudo toolbox panel enable --port 8848"
-  say "  浏览器打开 http://<服务器IP>:8848/"
-  say "  并在云厂商安全组和服务器防火墙放行 TCP 8848 端口"
+  say "现在运行下面的命令打开终端菜单（也可以输入 sudo tb）："
+  say "  sudo toolbox"
+  say "在菜单中选择：5) Web 管理面板 → 1) 初始化并开启 Web 面板"
+  say "按提示确认监听地址、端口（默认 8848）和密码，并在安全组放行对应端口。"
 else
-  say "  ${PREFIX}/bin/toolbox panel enable --port 8848"
+  say "运行 ${PREFIX}/bin/toolbox 打开终端菜单，选择 5) Web 管理面板 进行初始化。"
 fi

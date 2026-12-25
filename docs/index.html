@@ -237,7 +237,7 @@
         <div>
           <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Go 单文件 · 云服务器工具箱</span>
           <h1>云服务器工具箱，<br><em>一条 curl</em> 就装好。</h1>
-          <p class="hero-lead">Miyuku Toolbox 把系统概览、网络诊断、监听端口和进程查看装进一个零依赖的二进制文件。Web 管理面板默认关闭，只有通过 SSH 才能开启，用服务器 IP 加自定义端口访问。</p>
+          <p class="hero-lead">Miyuku Toolbox 把系统概览、网络诊断、监听端口和进程查看装进一个零依赖的二进制文件。安装后在 SSH 里运行 <code>sudo toolbox</code> 打开终端菜单；Web 管理面板默认关闭，需要在菜单里选择初始化才会开启，用服务器 IP 加自定义端口访问。</p>
           <div class="cmd-box">
             <code id="hero-cmd">curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/install.sh | sudo bash</code>
             <button type="button" class="btn btn-primary btn-sm" data-copy="#hero-cmd">复制命令</button>
@@ -276,23 +276,23 @@
         <div class="sec-head">
           <p class="kicker">Features</p>
           <h2>服务器上常用的，都在一个工具箱里</h2>
-          <p>不用再为了查一个端口、测一次 DNS 去记一堆命令。CLI 和 Web 面板共用同一套能力。</p>
+          <p>不用再为了查一个端口、测一次 DNS 去记一堆命令。终端菜单、CLI 和 Web 面板共用同一套能力。</p>
         </div>
         <div class="feature-grid">
           <article class="feature">
             <span class="f-icon"><svg class="icon"><use href="#ic-terminal"/></svg></span>
             <h3>curl 一键安装</h3>
-            <p>自动识别 x86_64 / aarch64，下载对应 Release，校验 SHA-256 后安装到 /usr/local/bin/toolbox。</p>
+            <p>自动识别 x86_64 / aarch64，下载对应 Release，校验 SHA-256 后安装到 /usr/local/bin/toolbox，并创建 tb 快捷命令。</p>
           </article>
           <article class="feature">
             <span class="f-icon"><svg class="icon"><use href="#ic-lock"/></svg></span>
-            <h3>面板默认关闭</h3>
-            <p>安装完成不会监听任何端口。只有 SSH 执行 <code>toolbox panel enable</code> 才会启动服务并生成随机密码。</p>
+            <h3>终端菜单 + 默认关闭</h3>
+            <p>安装后不监听任何端口。SSH 运行 <code>sudo toolbox</code> 进入数字菜单，选择「Web 管理面板」初始化才会启动服务并生成随机密码。</p>
           </article>
           <article class="feature">
             <span class="f-icon"><svg class="icon"><use href="#ic-server"/></svg></span>
             <h3>IP + 端口直接访问</h3>
-            <p>监听地址与端口都可自定义，也支持 <code>--listen 127.0.0.1</code> 配合宝塔 Nginx 与已有 SSL 证书反向代理。</p>
+            <p>在菜单里填写监听地址和端口即可；只允许本机反代时监听 <code>127.0.0.1</code>，配合宝塔 Nginx 与已有 SSL 证书使用。</p>
           </article>
           <article class="feature">
             <span class="f-icon"><svg class="icon"><use href="#ic-net"/></svg></span>
@@ -317,10 +317,14 @@
       <div class="wrap">
         <div class="sec-head">
           <p class="kicker">Interface</p>
-          <h2>白色为主，蓝色为辅，扁平耐看</h2>
-          <p>原生 HTML / CSS / JS 内嵌进二进制，没有构建步骤和外部 CDN，从 1440 桌面到手机屏幕都能正常使用。</p>
+          <h2>终端菜单和 Web 面板，都清爽好用</h2>
+          <p>SSH 里运行 <code>sudo toolbox</code> 进入终端数字菜单；Web 面板采用白色为主、蓝色点缀的扁平设计，原生 HTML / CSS / JS 内嵌进二进制，没有构建步骤和外部 CDN。</p>
         </div>
         <div class="gallery">
+          <figure class="gallery-item wide">
+            <img src="screenshots/menu.png" width="1224" height="554" alt="sudo toolbox 终端菜单：系统信息概览、网络诊断、监听端口、进程列表和 Web 管理面板入口">
+            <figcaption><strong>终端菜单</strong><span>sudo toolbox · 数字选项 · 不用记参数</span></figcaption>
+          </figure>
           <figure class="gallery-item wide">
             <img src="screenshots/overview.png" width="1440" height="1000" alt="概览页：CPU、内存、磁盘、运行时间与快捷诊断">
             <figcaption><strong>概览</strong><span>资源卡片 · 服务器信息 · 磁盘使用 · 快捷诊断</span></figcaption>
@@ -342,7 +346,7 @@
         <div class="sec-head">
           <p class="kicker">Quick Start</p>
           <h2>三步安装并开启面板</h2>
-          <p>面板默认关闭，下面第二步需要在服务器 SSH 中执行；随后在云厂商安全组放行对应端口即可访问。</p>
+          <p>面板默认关闭，第二步在服务器 SSH 终端里运行命令，按菜单提示操作；随后在云厂商安全组放行对应端口即可访问。</p>
         </div>
         <div class="steps">
           <article class="step">
@@ -356,26 +360,25 @@
           </article>
           <article class="step">
             <div class="step-num">2</div>
-            <h3>通过 SSH 开启面板</h3>
-            <p>自定义端口，密码留空会自动生成 16 位随机密码并只显示一次。</p>
+            <h3>SSH 打开终端菜单初始化</h3>
+            <p>运行 <code>sudo toolbox</code>（或 <code>sudo tb</code>），选择 <strong>5) Web 管理面板 → 1) 初始化并开启 Web 面板</strong>。监听地址默认 <code>0.0.0.0</code>，端口默认 <code>8848</code>，密码留空会自动生成 16 位随机密码并只显示一次。</p>
             <div class="code-block has-copy">
-              <code id="cmd-enable">sudo toolbox panel enable --port 8848</code>
+              <code id="cmd-enable">sudo toolbox</code>
               <button type="button" class="copy-btn" data-copy="#cmd-enable">复制</button>
             </div>
-            <div class="code-block has-copy">
-              <code id="cmd-proxy">sudo toolbox panel enable --listen 127.0.0.1 --port 8848</code>
-              <button type="button" class="copy-btn" data-copy="#cmd-proxy">复制</button>
+            <div class="code-block">
+              <code>5) Web 管理面板 → 1) 初始化并开启 Web 面板</code>
             </div>
           </article>
           <article class="step">
             <div class="step-num">3</div>
             <h3>放行端口并访问</h3>
-            <p>在安全组与服务器防火墙放行 TCP 8848，然后浏览器打开：</p>
+            <p>在安全组与服务器防火墙放行初始化时设置的端口（默认 TCP 8848），然后浏览器打开：</p>
             <div class="code-block"><code>http://&lt;服务器IP&gt;:8848/</code></div>
-            <p style="margin:14px 0 0">关闭面板：<code>sudo toolbox panel disable</code></p>
+            <p style="margin:14px 0 0">关闭、改密或改端口：再次运行 <code>sudo toolbox</code> 在菜单里操作。</p>
           </article>
         </div>
-        <p class="install-foot"><strong>提示：</strong>如果通过 SSH 或域名访问不稳定，可将面板监听 <code>127.0.0.1:8848</code>，再用宝塔站点 Nginx 反向代理到该端口，并复用 <code>toolbox.miyuku.dpdns.org</code> 已部署的 Let's Encrypt 证书。忘记密码时执行 <code>sudo toolbox panel password</code> 重置。</p>
+        <p class="install-foot"><strong>提示：</strong>初始化时监听地址填 <code>127.0.0.1</code>、端口填 <code>8848</code>，再用宝塔站点 Nginx 反向代理到该端口，即可复用 <code>toolbox.miyuku.dpdns.org</code> 已部署的 Let's Encrypt 证书。忘记密码或修改端口都可以再次运行 <code>sudo toolbox</code> 在终端菜单里完成；<code>panel enable / disable / password</code> 仍保留作脚本模式。</p>
       </div>
     </section>
 
@@ -384,11 +387,11 @@
         <div>
           <p class="kicker" style="margin-bottom:10px;color:var(--blue);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">Security</p>
           <h2>默认关闭，是这款工具箱最重要的默认值</h2>
-          <p>面向公网的服务器管理面板，暴露面越少越好。Miyuku Toolbox 不提供「网页里关闭自己」的入口——开启、关闭、改密都只能从 SSH 完成。</p>
+          <p>面向公网的服务器管理面板，暴露面越少越好。Miyuku Toolbox 不提供「网页里关闭自己」的入口——初始化开启、关闭、改密都只能在服务器 SSH 终端菜单或 CLI 里完成。</p>
           <div class="sec-list">
             <div class="sec-item">
               <span class="icon-wrap"><svg class="icon"><use href="#ic-lock"/></svg></span>
-              <div><strong>不开启就不监听</strong><span>安装后没有任何后台端口。执行 <code>panel enable</code> 才会写入配置并通过 systemd 启动服务，<code>panel disable</code> 立即停止并关闭端口。</span></div>
+              <div><strong>不开启就不监听</strong><span>安装后没有任何后台端口。只有 SSH 运行 <code>sudo toolbox</code> 在菜单里初始化并开启，才会写入配置并通过 systemd 启动服务；在菜单里关闭后立即停止并释放端口。</span></div>
             </div>
             <div class="sec-item">
               <span class="icon-wrap"><svg class="icon"><use href="#ic-shield"/></svg></span>
@@ -409,7 +412,7 @@
           <ul class="stack-list">
             <li><b>后端</b><span>Go 1.23 · 标准库 HTTP · 无第三方依赖 · 单静态二进制</span></li>
             <li><b>前端</b><span>原生 HTML / CSS / JS · <code>embed</code> 内嵌 · 无构建步骤与外部 CDN</span></li>
-            <li><b>界面</b><span>白色主色、蓝色点缀、扁平化设计；响应式侧栏与可横向滚动表格</span></li>
+            <li><b>界面</b><span>终端数字菜单 + Web 面板（白色主色、蓝色点缀、扁平化设计；响应式侧栏与可横向滚动表格）</span></li>
             <li><b>规范</b><span>参考 GoogleChrome/modern-web-guidance：原生表单 autocomplete、<code>&lt;dialog&gt;</code>、<code>popover="manual"</code> 通知、容器与网格布局</span></li>
             <li><b>部署</b><span>systemd 服务 · 配置权限 0600 · 支持 Linux amd64 / arm64</span></li>
           </ul>
