@@ -15,6 +15,21 @@ try {
     if (!$row) {
         online_fail('任务不存在或已被清理', 404);
     }
+    $origUpdated = $row['updated_at'];
+    $updatedTs = strtotime((string) $origUpdated);
+    if (in_array($row['status'], ['queued', 'running'], true) && $updatedTs && time() - $updatedTs > 90) {
+        $staleLog = trim((string) ($row['log'] ?? '') . "\n[超时] 任务超过 90 秒没有新进展，可能目标服务器 SSH 不可达或连接中断，请检查服务器后重试。");
+        $staleAt = date('Y-m-d H:i:s');
+        try {
+            $up = online_db()->prepare("UPDATE online_install_jobs SET status = 'failed', step = '执行超时', log = ?, updated_at = ? WHERE id = ? AND status IN ('queued', 'running') AND updated_at = ?");
+            $up->execute([$staleLog, $staleAt, $id, $origUpdated]);
+        } catch (Throwable $e) {
+        }
+        $row['status'] = 'failed';
+        $row['step'] = '执行超时';
+        $row['log'] = $staleLog;
+        $row['updated_at'] = $staleAt;
+    }
     online_json_out([
         'ok' => true,
         'job' => [

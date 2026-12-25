@@ -249,14 +249,25 @@ function online_run_job(string $id, array $job): void
     $ssh = null;
     $sftp = null;
     try {
-        $ssh = new SSH2($job['target_ip'], (int) $job['port'], 12);
-        $ssh->setTimeout(180);
-        if (!$ssh->login($job['ssh_user'], $job['password'])) {
+        $ssh = new SSH2($job['target_ip'], (int) $job['port'], 10);
+        try {
+            $logged = $ssh->login($job['ssh_user'], $job['password']);
+        } catch (Throwable $e) {
+            $msg = $e->getMessage();
+            if (preg_match('/Cannot connect|timed out|refused|unreachable|getaddrinfo/i', $msg)) {
+                $fail('SSH 连接失败：无法连接到 ' . $job['target_ip'] . ':' . $job['port'] . '（连接超时或端口未开放）。请确认服务器在线、SSH 端口正确、防火墙或安全组已放行，并且 sshd 正在运行。');
+            } else {
+                $fail('SSH 连接失败：' . $msg);
+            }
+            return;
+        }
+        if (!$logged) {
             $errors = $ssh->getErrors();
             $hint = $errors ? implode('; ', array_slice($errors, 0, 3)) : '请检查端口、账号、密码，或服务器是否允许 SSH 密码登录';
             $fail('SSH 登录失败：' . $hint);
             return;
         }
+        $ssh->setTimeout(60);
 
         $save('running', '正在检测服务器环境');
         $info = (string) $ssh->exec('printf "OS=%s\n" "$(uname -s)"; printf "ARCH=%s\n" "$(uname -m)"; printf "UID=%s\n" "$(id -u)"');
@@ -286,12 +297,17 @@ function online_run_job(string $id, array $job): void
         $isRoot = ($uid === '0');
         $save('running', $isRoot ? '已连接（root），正在准备传输' : '已连接（普通用户，将使用 sudo）', '[' . date('H:i:s') . '] 系统 ' . $os . ' / ' . $machine . '，权限 ' . ($isRoot ? 'root' : 'sudo'));
 
-        $sftp = new SFTP($job['target_ip'], (int) $job['port'], 15);
-        $sftp->setTimeout(180);
-        if (!$sftp->login($job['ssh_user'], $job['password'])) {
-            $fail('SFTP 登录失败，无法上传文件');
+        $sftp = new SFTP($job['target_ip'], (int) $job['port'], 10);
+        try {
+            $sftpLogged = $sftp->login($job['ssh_user'], $job['password']);
+        } catch (Throwable $e) {
+            $sftpLogged = false;
+        }
+        if (!$sftpLogged) {
+            $fail('SFTP 连接失败：无法通过 SSH 建立文件传输连接，请检查 SSH 端口、账号密码与服务器状态。');
             return;
         }
+        $sftp->setTimeout(60);
 
         $remoteScript = '/tmp/toolbox-online-' . $id . '.sh';
         $remoteFiles = [$remoteScript];
