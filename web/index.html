@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#ffffff">
+  <title>Miyuku Toolbox · 云服务器工具箱</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <button type="button" class="skip-link" id="skip-link">跳到主要内容</button>
+
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></symbol>
+    <symbol id="i-net" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></symbol>
+    <symbol id="i-ports" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></symbol>
+    <symbol id="i-procs" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.9 3.5L20 15M20 20v-5h-5"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M15 8l4 4-4 4M19 12H9"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-2.7 3.4M6.3 7.8A17.6 17.6 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.2 0 2.4-.2 3.4-.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+    <symbol id="i-mem" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11v2M11 11v2M15 11v2M7 17v3M17 17v3"/></symbol>
+    <symbol id="i-disk" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5M12 17h7"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  </svg>
+
+  <main id="login-view" class="login-layout" hidden>
+    <section class="login-card" aria-labelledby="login-title">
+      <div class="brand">
+        <span class="logo-mark" aria-hidden="true"><svg class="icon"><use href="#i-terminal"/></svg></span>
+        <span class="brand-text">Miyuku <strong>Toolbox</strong></span>
+      </div>
+      <h1 id="login-title">登录管理面板</h1>
+      <p class="muted login-sub">云服务器工具箱 · 仅授权管理员可访问</p>
+      <form id="login-form" novalidate>
+        <div class="field">
+          <label for="username">管理员账号</label>
+          <input id="username" name="username" type="text" autocomplete="username" value="admin" readonly required spellcheck="false" autocapitalize="none">
+        </div>
+        <div class="field">
+          <label for="password">面板密码</label>
+          <div class="password-wrap">
+            <input id="password" name="password" type="password" autocomplete="current-password" required minlength="8" enterkeyhint="go" autofocus>
+            <button type="button" class="icon-btn" id="toggle-password" aria-label="显示密码" aria-pressed="false" title="显示密码">
+              <svg class="icon"><use id="eye-use" href="#i-eye"/></svg>
+            </button>
+          </div>
+        </div>
+        <p class="form-error" id="login-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block" id="login-submit">登录面板</button>
+      </form>
+      <p class="login-hint">忘记密码？在服务器 SSH 中执行 <code>sudo toolbox panel password</code> 重置。</p>
+    </section>
+    <p class="login-foot">面板默认关闭 · 仅可通过 SSH 开启、关闭或重置密码</p>
+  </main>
+
+  <div id="app-view" class="app-shell" hidden>
+    <aside class="sidebar">
+      <div class="brand sidebar-brand">
+        <span class="logo-mark" aria-hidden="true"><svg class="icon"><use href="#i-terminal"/></svg></span>
+        <span class="brand-text">Miyuku <strong>Toolbox</strong></span>
+      </div>
+      <nav class="nav" aria-label="主导航">
+        <a href="#/overview" data-route="overview" class="nav-item"><svg class="icon"><use href="#i-grid"/></svg><span>概览</span></a>
+        <a href="#/system" data-route="system" class="nav-item"><svg class="icon"><use href="#i-server"/></svg><span>系统信息</span></a>
+        <a href="#/network" data-route="network" class="nav-item"><svg class="icon"><use href="#i-net"/></svg><span>网络诊断</span></a>
+        <a href="#/ports" data-route="ports" class="nav-item"><svg class="icon"><use href="#i-ports"/></svg><span>监听端口</span></a>
+        <a href="#/processes" data-route="processes" class="nav-item"><svg class="icon"><use href="#i-procs"/></svg><span>进程管理</span></a>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="server-chip">
+          <span class="status-dot" aria-hidden="true"></span>
+          <div class="server-chip-text">
+            <strong id="side-host">服务器</strong>
+            <span>面板在线</span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-outline btn-block" id="logout-btn"><svg class="icon"><use href="#i-logout"/></svg>退出登录</button>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">概览</h1>
+          <p id="page-sub" class="muted">服务器运行状态一览</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="chip" id="updated-at">尚未刷新</span>
+          <button type="button" class="btn btn-outline" id="refresh-btn"><svg class="icon"><use href="#i-refresh"/></svg>刷新</button>
+        </div>
+      </header>
+
+      <main id="main" class="content" tabindex="-1">
+        <!-- 概览 -->
+        <section class="view" data-view="overview" aria-labelledby="h-overview" hidden>
+          <h2 id="h-overview" class="sr-only">服务器概览</h2>
+          <div class="stat-grid" id="overview-stats" aria-live="polite"></div>
+          <div class="grid-2">
+            <article class="card">
+              <header class="card-head">
+                <h3>服务器信息</h3>
+                <span class="card-tag">基础信息</span>
+              </header>
+              <dl class="info-list" id="overview-info"></dl>
+            </article>
+            <article class="card">
+              <header class="card-head">
+                <h3>快捷诊断</h3>
+                <span class="card-tag">常用工具</span>
+              </header>
+              <div class="quick-grid">
+                <button type="button" class="quick-btn" data-goto="network" data-focus="dns-host">
+                  <span class="quick-icon"><svg class="icon"><use href="#i-net"/></svg></span>
+                  <span><strong>DNS 查询</strong><small>解析 A / AAAA / MX 等记录</small></span>
+                  <svg class="icon quick-arrow"><use href="#i-arrow"/></svg>
+                </button>
+                <button type="button" class="quick-btn" data-goto="network" data-focus="tcp-host">
+                  <span class="quick-icon"><svg class="icon"><use href="#i-ports"/></svg></span>
+                  <span><strong>TCP 端口检测</strong><small>测试目标端口是否连通</small></span>
+                  <svg class="icon quick-arrow"><use href="#i-arrow"/></svg>
+                </button>
+                <button type="button" class="quick-btn" data-goto="network" data-focus="http-url">
+                  <span class="quick-icon"><svg class="icon"><use href="#i-shield"/></svg></span>
+                  <span><strong>HTTP / SSL 检测</strong><small>查看状态码与证书有效期</small></span>
+                  <svg class="icon quick-arrow"><use href="#i-arrow"/></svg>
+                </button>
+              </div>
+              <div class="install-box">
+                <p class="install-label">一键安装命令</p>
+                <div class="copy-row">
+                  <code id="install-cmd" class="install-cmd">curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/install.sh | sudo bash</code>
+                  <button type="button" class="btn btn-primary btn-sm" id="copy-install"><svg class="icon"><use href="#i-copy"/></svg>复制</button>
+                </div>
+              </div>
+            </article>
+          </div>
+          <article class="card">
+            <header class="card-head">
+              <h3>磁盘使用情况</h3>
+              <span class="card-tag" id="overview-disk-count"></span>
+            </header>
+            <div class="table-wrap" role="region" aria-label="磁盘使用情况表" tabindex="0">
+              <table>
+                <thead><tr><th scope="col">挂载点</th><th scope="col">设备</th><th scope="col">类型</th><th scope="col">已用 / 总量</th><th scope="col">使用率</th></tr></thead>
+                <tbody id="overview-disks"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- 系统信息 -->
+        <section class="view" data-view="system" aria-labelledby="h-system" hidden>
+          <h2 id="h-system" class="sr-only">系统信息</h2>
+          <div class="grid-3" id="system-cards"></div>
+          <article class="card">
+            <header class="card-head"><h3>磁盘</h3></header>
+            <div class="table-wrap" role="region" aria-label="磁盘信息表" tabindex="0">
+              <table>
+                <thead><tr><th scope="col">挂载点</th><th scope="col">设备</th><th scope="col">类型</th><th scope="col">已用</th><th scope="col">可用</th><th scope="col">总量</th><th scope="col">使用率</th></tr></thead>
+                <tbody id="system-disks"></tbody>
+              </table>
+            </div>
+          </article>
+          <article class="card">
+            <header class="card-head"><h3>网络接口</h3></header>
+            <div class="table-wrap" role="region" aria-label="网络接口表" tabindex="0">
+              <table>
+                <thead><tr><th scope="col">接口</th><th scope="col">状态</th><th scope="col">MAC</th><th scope="col">MTU</th><th scope="col">IP 地址</th></tr></thead>
+                <tbody id="system-ifaces"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- 网络诊断 -->
+        <section class="view" data-view="network" aria-labelledby="h-network" hidden>
+          <h2 id="h-network" class="sr-only">网络诊断</h2>
+          <div class="grid-2 network-grid">
+            <article class="card tool-card">
+              <header class="card-head">
+                <h3>DNS 查询</h3>
+                <span class="card-tag">解析记录</span>
+              </header>
+              <form id="dns-form" class="tool-form">
+                <div class="field">
+                  <label for="dns-host">域名</label>
+                  <input id="dns-host" name="host" type="text" placeholder="example.com" autocomplete="off" spellcheck="false" autocapitalize="none" required>
+                </div>
+                <div class="field field-narrow">
+                  <label for="dns-type">记录类型</label>
+                  <select id="dns-type" name="type">
+                    <option value="A">A</option>
+                    <option value="AAAA">AAAA</option>
+                    <option value="CNAME">CNAME</option>
+                    <option value="MX">MX</option>
+                    <option value="TXT">TXT</option>
+                    <option value="NS">NS</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn btn-primary">开始查询</button>
+              </form>
+              <div id="dns-result" class="result" aria-live="polite"></div>
+            </article>
+
+            <article class="card tool-card">
+              <header class="card-head">
+                <h3>TCP 端口检测</h3>
+                <span class="card-tag">连通性</span>
+              </header>
+              <form id="tcp-form" class="tool-form">
+                <div class="field">
+                  <label for="tcp-host">主机</label>
+                  <input id="tcp-host" name="host" type="text" placeholder="example.com 或 IP" autocomplete="off" spellcheck="false" autocapitalize="none" required>
+                </div>
+                <div class="field field-narrow">
+                  <label for="tcp-port">端口</label>
+                  <input id="tcp-port" name="port" type="number" inputmode="numeric" min="1" max="65535" placeholder="443" required>
+                </div>
+                <button type="submit" class="btn btn-primary">开始检测</button>
+              </form>
+              <div id="tcp-result" class="result" aria-live="polite"></div>
+            </article>
+
+            <article class="card tool-card network-wide">
+              <header class="card-head">
+                <h3>HTTP / SSL 证书检测</h3>
+                <span class="card-tag">站点可用性</span>
+              </header>
+              <form id="http-form" class="tool-form">
+                <div class="field field-grow">
+                  <label for="http-url">URL</label>
+                  <input id="http-url" name="url" type="text" inputmode="url" placeholder="https://example.com" autocomplete="off" spellcheck="false" autocapitalize="none" required>
+                </div>
+                <button type="submit" class="btn btn-primary">开始检测</button>
+              </form>
+              <div id="http-result" class="result" aria-live="polite"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 监听端口 -->
+        <section class="view" data-view="ports" aria-labelledby="h-ports" hidden>
+          <h2 id="h-ports" class="sr-only">监听端口</h2>
+          <article class="card">
+            <header class="card-head card-head-wrap">
+              <div>
+                <h3>监听中的 TCP 端口</h3>
+                <p class="muted card-desc" id="ports-summary">正在读取 /proc/net/tcp…</p>
+              </div>
+              <div class="toolbar">
+                <div class="search-box">
+                  <svg class="icon"><use href="#i-search"/></svg>
+                  <input id="ports-filter" type="search" placeholder="筛选端口 / 进程 / 地址" aria-label="筛选端口">
+                </div>
+              </div>
+            </header>
+            <div class="table-wrap" role="region" aria-label="监听端口表" tabindex="0">
+              <table>
+                <thead><tr><th scope="col">协议</th><th scope="col">监听地址</th><th scope="col">端口</th><th scope="col">PID</th><th scope="col">进程</th></tr></thead>
+                <tbody id="ports-body"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- 进程 -->
+        <section class="view" data-view="processes" aria-labelledby="h-processes" hidden>
+          <h2 id="h-processes" class="sr-only">进程管理</h2>
+          <article class="card">
+            <header class="card-head card-head-wrap">
+              <div>
+                <h3>进程列表</h3>
+                <p class="muted card-desc" id="processes-summary">按 CPU 占用排序，采样 250ms</p>
+              </div>
+              <div class="toolbar">
+                <div class="search-box">
+                  <svg class="icon"><use href="#i-search"/></svg>
+                  <input id="processes-filter" type="search" placeholder="筛选进程名 / 用户 / PID" aria-label="筛选进程">
+                </div>
+              </div>
+            </header>
+            <div class="table-wrap" role="region" aria-label="进程列表" tabindex="0">
+              <table>
+                <thead><tr><th scope="col">PID</th><th scope="col">进程</th><th scope="col">用户</th><th scope="col">状态</th><th scope="col">CPU</th><th scope="col">内存 (RSS)</th></tr></thead>
+                <tbody id="processes-body"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast-region" class="toast-region" popover="manual" role="region" aria-label="通知"></div>
+  <div id="live" class="sr-only" aria-live="polite"></div>
+</body>
+</html>

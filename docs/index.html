@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff">
+<title>Miyuku Toolbox · 云服务器工具箱，一条 curl 就装好</title>
+<meta name="description" content="Miyuku Toolbox 是一款单文件、零依赖的 Linux 云服务器工具箱：curl 一键安装，默认关闭的 Web 管理面板，通过 SSH 开启后使用服务器 IP + 自定义端口访问。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Cpath d='M17 20l13 12-13 12M34 44h13' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --blue: #2563eb;
+    --blue-600: #1d4ed8;
+    --blue-700: #1e40af;
+    --blue-50: #eef4ff;
+    --blue-100: #dbe7ff;
+    --blue-200: #bfd3ff;
+    --ink: #0f1d38;
+    --ink-2: #33435e;
+    --muted: #6a7a93;
+    --line: #e3e9f2;
+    --line-strong: #cfd9e7;
+    --bg: #f4f7fb;
+    --radius: 16px;
+    --radius-sm: 10px;
+    --font: "Inter", "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: #fff;
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 15px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4, p { margin-top: 0; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { color: var(--blue-600); }
+  code { font-family: var(--mono); }
+  .wrap { width: min(1140px, calc(100% - 40px)); margin: 0 auto; }
+  .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* Header */
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(255, 255, 255, .94);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: saturate(1.4) blur(8px);
+  }
+  .site-header .wrap {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    height: 64px;
+  }
+  .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-size: 16px; font-weight: 500; white-space: nowrap; }
+  .brand strong { font-weight: 700; }
+  .logo-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--blue); color: #fff; flex: none; }
+  .logo-mark .icon { width: 18px; height: 18px; stroke-width: 2.1; }
+  .nav { display: flex; align-items: center; gap: 4px; margin-left: 8px; }
+  .nav a { padding: 7px 11px; border-radius: 8px; color: var(--ink-2); font-size: 14px; font-weight: 500; }
+  .nav a:hover { background: var(--blue-50); color: var(--blue); }
+  .header-cta { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: var(--radius-sm); font: inherit; font-size: 14px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s; }
+  .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn-primary:hover { background: var(--blue-600); border-color: var(--blue-600); color: #fff; }
+  .btn-outline { background: #fff; border-color: var(--line-strong); color: var(--ink-2); }
+  .btn-outline:hover { border-color: var(--blue-200); background: var(--blue-50); color: var(--blue); }
+  .btn-sm { height: 34px; padding: 0 12px; font-size: 13px; }
+
+  /* Hero */
+  .hero { position: relative; padding: 76px 0 64px; overflow: hidden; background-color: #fff; background-image: radial-gradient(var(--blue-100) 1px, transparent 1.5px); background-size: 26px 26px; }
+  .hero::after { content: ""; position: absolute; inset: auto 0 0 0; height: 120px; background: linear-gradient(to bottom, rgba(255,255,255,0), #fff); pointer-events: none; }
+  .hero .wrap { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); gap: 56px; align-items: center; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 18px; padding: 5px 11px; border: 1px solid var(--blue-100); border-radius: 999px; background: var(--blue-50); color: var(--blue); font-size: 12.5px; font-weight: 650; }
+  .eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+  h1 { margin-bottom: 18px; font-size: clamp(32px, 4.4vw, 50px); font-weight: 750; line-height: 1.18; letter-spacing: -0.035em; }
+  h1 em { font-style: normal; color: var(--blue); }
+  .hero-lead { max-width: 540px; margin-bottom: 26px; color: var(--ink-2); font-size: 16px; line-height: 1.75; }
+  .cmd-box { display: flex; align-items: stretch; gap: 8px; max-width: 560px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 12px; background: #fff; box-shadow: 0 1px 2px rgba(15, 29, 56, .04); }
+  .cmd-box code { flex: 1; min-width: 0; display: flex; align-items: center; padding: 4px 8px; color: var(--ink-2); font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+  .cmd-box .btn { flex: none; }
+  .hero-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 13px 0 26px; color: var(--muted); font-size: 13px; }
+  .hero-note span { display: inline-flex; align-items: center; gap: 5px; }
+  .hero-note .icon { width: 15px; height: 15px; color: var(--blue); }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .hero-actions .btn { height: 44px; padding: 0 18px; }
+
+  .shot-frame { padding: 10px; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: 0 20px 50px rgba(15, 29, 56, .08); transform: perspective(1400px) rotateY(-3deg) rotateX(1deg); }
+  .shot-bar { display: flex; align-items: center; gap: 6px; padding: 5px 6px 11px; }
+  .shot-bar i { width: 9px; height: 9px; border-radius: 50%; background: var(--blue-100); }
+  .shot-bar span { margin-left: 8px; padding: 3px 12px; border-radius: 999px; background: var(--bg); color: var(--muted); font-family: var(--mono); font-size: 11px; }
+  .shot-frame img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .shot-caption { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; color: var(--muted); font-size: 12.5px; }
+
+  /* Stripe */
+  .stripe { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #fff; }
+  .stripe .wrap { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stripe-item { padding: 26px 20px; text-align: center; border-left: 1px solid var(--line); }
+  .stripe-item:first-child { border-left: 0; }
+  .stripe-item strong { display: block; color: var(--blue); font-size: 26px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.2; }
+  .stripe-item span { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; }
+
+  /* Sections */
+  section.block { padding: 84px 0; }
+  section.block.alt { background: var(--bg); }
+  .sec-head { max-width: 660px; margin: 0 auto 42px; text-align: center; }
+  .sec-head .kicker { margin-bottom: 10px; color: var(--blue); font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .sec-head h2 { margin-bottom: 12px; font-size: clamp(26px, 3vw, 36px); font-weight: 750; letter-spacing: -0.03em; line-height: 1.25; }
+  .sec-head p { margin-bottom: 0; color: var(--muted); font-size: 15.5px; }
+
+  .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .feature { padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+  .feature .f-icon { display: grid; place-items: center; width: 38px; height: 38px; margin-bottom: 16px; border-radius: 10px; background: var(--blue-50); color: var(--blue); }
+  .feature h3 { margin-bottom: 7px; font-size: 16.5px; font-weight: 700; letter-spacing: -0.01em; }
+  .feature p { margin-bottom: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+
+  .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .gallery-item { margin: 0; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; overflow: hidden; }
+  .gallery-item.wide { grid-column: 1 / -1; }
+  .gallery-item img { display: block; width: 100%; height: auto; }
+  .gallery-item.crop img { height: 420px; object-fit: cover; object-position: top left; }
+  .gallery-item figcaption { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--line); font-size: 13.5px; }
+  .gallery-item figcaption strong { font-weight: 650; }
+  .gallery-item figcaption span { color: var(--muted); font-size: 12.5px; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; counter-reset: step; }
+  .step { position: relative; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+  .step-num { display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 14px; border-radius: 9px; background: var(--blue); color: #fff; font-size: 14px; font-weight: 700; }
+  .step h3 { margin-bottom: 6px; font-size: 16px; font-weight: 700; }
+  .step p { margin-bottom: 14px; color: var(--muted); font-size: 13.5px; }
+  .code-block { position: relative; padding: 13px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #f7fafd; color: var(--ink-2); font-family: var(--mono); font-size: 12.5px; line-height: 1.65; overflow-wrap: anywhere; }
+  .code-block + .code-block { margin-top: 8px; }
+  .copy-btn { position: absolute; top: 7px; right: 7px; height: 26px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: #fff; color: var(--ink-2); font: inherit; font-family: var(--font); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .copy-btn:hover { border-color: var(--blue-200); color: var(--blue); background: var(--blue-50); }
+  .step .code-block.has-copy { padding-right: 64px; }
+  .install-foot { margin: 22px 0 0; padding: 16px 18px; border: 1px solid var(--blue-100); border-radius: var(--radius-sm); background: var(--blue-50); color: var(--ink-2); font-size: 13.5px; }
+  .install-foot strong { color: var(--blue-700); }
+
+  .security { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+  .security h2 { margin-bottom: 14px; font-size: clamp(26px, 3vw, 34px); font-weight: 750; letter-spacing: -0.03em; line-height: 1.25; }
+  .security > div > p { margin-bottom: 22px; color: var(--muted); font-size: 15.5px; }
+  .sec-list { display: flex; flex-direction: column; gap: 12px; }
+  .sec-item { display: flex; gap: 12px; padding: 17px 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+  .sec-item .icon-wrap { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 8px; background: var(--blue-50); color: var(--blue); }
+  .sec-item .icon-wrap .icon { width: 16px; height: 16px; }
+  .sec-item strong { display: block; margin-bottom: 2px; font-size: 14.5px; font-weight: 700; }
+  .sec-item span { display: block; color: var(--muted); font-size: 13px; line-height: 1.65; }
+
+  .stack-card { padding: 26px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+  .stack-card h3 { margin-bottom: 12px; font-size: 18px; font-weight: 700; }
+  .stack-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .stack-list li { display: flex; gap: 10px; padding-bottom: 12px; border-bottom: 1px dashed var(--line); color: var(--ink-2); font-size: 14px; }
+  .stack-list li:last-child { padding-bottom: 0; border-bottom: 0; }
+  .stack-list b { flex: none; width: 76px; color: var(--muted); font-weight: 600; font-size: 13px; }
+  .stack-note { margin: 16px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+
+  /* Footer */
+  .site-footer { padding: 28px 0; border-top: 1px solid var(--line); background: #fff; }
+  .site-footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+  .footer-links { display: flex; flex-wrap: wrap; gap: 18px; color: var(--muted); font-size: 13px; }
+  .footer-links a { color: var(--muted); }
+  .footer-links a:hover { color: var(--blue); }
+  .copyright { color: var(--muted); font-size: 12.5px; }
+
+  @media (max-width: 960px) {
+    .hero { padding: 52px 0 56px; }
+    .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 38px; }
+    .shot-frame { transform: none; }
+    .feature-grid, .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .security { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  }
+  @media (max-width: 720px) {
+    .nav { display: none; }
+    .stripe .wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stripe-item:nth-child(3) { border-left: 0; }
+    .stripe-item:nth-child(n+3) { border-top: 1px solid var(--line); }
+    .gallery { grid-template-columns: minmax(0, 1fr); }
+    .gallery-item.crop img { height: 300px; }
+  }
+  @media (max-width: 600px) {
+    section.block { padding: 60px 0; }
+    .feature-grid, .steps { grid-template-columns: minmax(0, 1fr); }
+    .header-cta .btn-outline { display: none; }
+    .cmd-box { flex-wrap: wrap; }
+    .cmd-box .btn { width: 100%; }
+    .hero-actions .btn { flex: 1 1 auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="#top" aria-label="Miyuku Toolbox 首页">
+        <span class="logo-mark" aria-hidden="true"><svg class="icon"><use href="#ic-terminal"/></svg></span>
+        <span>Miyuku <strong>Toolbox</strong></span>
+      </a>
+      <nav class="nav" aria-label="页面导航">
+        <a href="#features">特性</a>
+        <a href="#preview">界面</a>
+        <a href="#install">安装</a>
+        <a href="#security">安全</a>
+      </nav>
+      <div class="header-cta">
+        <a class="btn btn-outline btn-sm" href="https://github.com/dawgnation1986/toolbox" rel="noopener">GitHub</a>
+        <a class="btn btn-primary btn-sm" href="#install">立即安装</a>
+      </div>
+    </div>
+  </header>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="ic-terminal" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5M12 17h7"/></symbol>
+    <symbol id="ic-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="ic-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="ic-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="ic-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></symbol>
+    <symbol id="ic-net" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></symbol>
+    <symbol id="ic-ports" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></symbol>
+    <symbol id="ic-procs" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="ic-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  </svg>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Go 单文件 · 云服务器工具箱</span>
+          <h1>云服务器工具箱，<br><em>一条 curl</em> 就装好。</h1>
+          <p class="hero-lead">Miyuku Toolbox 把系统概览、网络诊断、监听端口和进程查看装进一个零依赖的二进制文件。Web 管理面板默认关闭，只有通过 SSH 才能开启，用服务器 IP 加自定义端口访问。</p>
+          <div class="cmd-box">
+            <code id="hero-cmd">curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/install.sh | sudo bash</code>
+            <button type="button" class="btn btn-primary btn-sm" data-copy="#hero-cmd">复制命令</button>
+          </div>
+          <div class="hero-note">
+            <span><svg class="icon"><use href="#ic-check"/></svg>Linux amd64 / arm64</span>
+            <span><svg class="icon"><use href="#ic-check"/></svg>零外部依赖</span>
+            <span><svg class="icon"><use href="#ic-check"/></svg>MIT 开源</span>
+          </div>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#install">查看安装步骤<svg class="icon"><use href="#ic-arrow"/></svg></a>
+            <a class="btn btn-outline" href="https://github.com/dawgnation1986/toolbox" rel="noopener">浏览源码</a>
+          </div>
+        </div>
+        <div>
+          <div class="shot-frame">
+            <div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i><span>http://服务器IP:8848</span></div>
+            <img src="screenshots/overview.png" width="1440" height="1000" alt="Miyuku Toolbox 管理面板概览页，展示 CPU、内存、磁盘与运行时间">
+          </div>
+          <div class="shot-caption"><span>概览 · 系统状态一屏掌握</span><span>白主蓝辅 · 扁平设计</span></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="stripe" aria-label="项目数据">
+      <div class="wrap">
+        <div class="stripe-item"><strong>6.3 MB</strong><span>单二进制，内嵌前端</span></div>
+        <div class="stripe-item"><strong>0</strong><span>运行时外部依赖</span></div>
+        <div class="stripe-item"><strong>2</strong><span>架构：amd64 / arm64</span></div>
+        <div class="stripe-item"><strong>默认 0</strong><span>开放端口，SSH 开启面板</span></div>
+      </div>
+    </div>
+
+    <section class="block" id="features">
+      <div class="wrap">
+        <div class="sec-head">
+          <p class="kicker">Features</p>
+          <h2>服务器上常用的，都在一个工具箱里</h2>
+          <p>不用再为了查一个端口、测一次 DNS 去记一堆命令。CLI 和 Web 面板共用同一套能力。</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <span class="f-icon"><svg class="icon"><use href="#ic-terminal"/></svg></span>
+            <h3>curl 一键安装</h3>
+            <p>自动识别 x86_64 / aarch64，下载对应 Release，校验 SHA-256 后安装到 /usr/local/bin/toolbox。</p>
+          </article>
+          <article class="feature">
+            <span class="f-icon"><svg class="icon"><use href="#ic-lock"/></svg></span>
+            <h3>面板默认关闭</h3>
+            <p>安装完成不会监听任何端口。只有 SSH 执行 <code>toolbox panel enable</code> 才会启动服务并生成随机密码。</p>
+          </article>
+          <article class="feature">
+            <span class="f-icon"><svg class="icon"><use href="#ic-server"/></svg></span>
+            <h3>IP + 端口直接访问</h3>
+            <p>监听地址与端口都可自定义，也支持 <code>--listen 127.0.0.1</code> 配合宝塔 Nginx 与已有 SSL 证书反向代理。</p>
+          </article>
+          <article class="feature">
+            <span class="f-icon"><svg class="icon"><use href="#ic-net"/></svg></span>
+            <h3>网络诊断</h3>
+            <p>DNS 记录查询（A / AAAA / CNAME / MX / TXT / NS）、TCP 端口连通性检测、HTTP 状态与 SSL 证书有效期检查。</p>
+          </article>
+          <article class="feature">
+            <span class="f-icon"><svg class="icon"><use href="#ic-ports"/></svg></span>
+            <h3>端口与进程</h3>
+            <p>直接读取 /proc，展示监听中的 TCP 端口、所属进程，以及按 CPU 占用排序的进程列表，无需安装额外组件。</p>
+          </article>
+          <article class="feature">
+            <span class="f-icon"><svg class="icon"><use href="#ic-shield"/></svg></span>
+            <h3>克制的安全设计</h3>
+            <p>PBKDF2-SHA256 密码哈希、12 小时会话、CSRF 校验、登录限流、CSP 与安全响应头，systemd 守护运行。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="block alt" id="preview">
+      <div class="wrap">
+        <div class="sec-head">
+          <p class="kicker">Interface</p>
+          <h2>白色为主，蓝色为辅，扁平耐看</h2>
+          <p>原生 HTML / CSS / JS 内嵌进二进制，没有构建步骤和外部 CDN，从 1440 桌面到手机屏幕都能正常使用。</p>
+        </div>
+        <div class="gallery">
+          <figure class="gallery-item wide">
+            <img src="screenshots/overview.png" width="1440" height="1000" alt="概览页：CPU、内存、磁盘、运行时间与快捷诊断">
+            <figcaption><strong>概览</strong><span>资源卡片 · 服务器信息 · 磁盘使用 · 快捷诊断</span></figcaption>
+          </figure>
+          <figure class="gallery-item crop">
+            <img src="screenshots/network.png" width="1440" height="1764" alt="网络诊断页：DNS 查询、TCP 端口检测与 HTTP / SSL 证书检测">
+            <figcaption><strong>网络诊断</strong><span>DNS · TCP · HTTP / SSL</span></figcaption>
+          </figure>
+          <figure class="gallery-item crop">
+            <img src="screenshots/system.png" width="1440" height="1000" alt="系统信息页：系统、处理器、内存、磁盘与网络接口">
+            <figcaption><strong>系统信息</strong><span>硬件 · 磁盘 · 网络接口</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="install">
+      <div class="wrap">
+        <div class="sec-head">
+          <p class="kicker">Quick Start</p>
+          <h2>三步安装并开启面板</h2>
+          <p>面板默认关闭，下面第二步需要在服务器 SSH 中执行；随后在云厂商安全组放行对应端口即可访问。</p>
+        </div>
+        <div class="steps">
+          <article class="step">
+            <div class="step-num">1</div>
+            <h3>安装二进制</h3>
+            <p>自动识别架构、下载最新 Release 并校验 SHA-256。</p>
+            <div class="code-block has-copy">
+              <code id="cmd-install">curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/install.sh | sudo bash</code>
+              <button type="button" class="copy-btn" data-copy="#cmd-install">复制</button>
+            </div>
+          </article>
+          <article class="step">
+            <div class="step-num">2</div>
+            <h3>通过 SSH 开启面板</h3>
+            <p>自定义端口，密码留空会自动生成 16 位随机密码并只显示一次。</p>
+            <div class="code-block has-copy">
+              <code id="cmd-enable">sudo toolbox panel enable --port 8848</code>
+              <button type="button" class="copy-btn" data-copy="#cmd-enable">复制</button>
+            </div>
+            <div class="code-block has-copy">
+              <code id="cmd-proxy">sudo toolbox panel enable --listen 127.0.0.1 --port 8848</code>
+              <button type="button" class="copy-btn" data-copy="#cmd-proxy">复制</button>
+            </div>
+          </article>
+          <article class="step">
+            <div class="step-num">3</div>
+            <h3>放行端口并访问</h3>
+            <p>在安全组与服务器防火墙放行 TCP 8848，然后浏览器打开：</p>
+            <div class="code-block"><code>http://&lt;服务器IP&gt;:8848/</code></div>
+            <p style="margin:14px 0 0">关闭面板：<code>sudo toolbox panel disable</code></p>
+          </article>
+        </div>
+        <p class="install-foot"><strong>提示：</strong>如果通过 SSH 或域名访问不稳定，可将面板监听 <code>127.0.0.1:8848</code>，再用宝塔站点 Nginx 反向代理到该端口，并复用 <code>toolbox.miyuku.dpdns.org</code> 已部署的 Let's Encrypt 证书。忘记密码时执行 <code>sudo toolbox panel password</code> 重置。</p>
+      </div>
+    </section>
+
+    <section class="block alt" id="security">
+      <div class="wrap security">
+        <div>
+          <p class="kicker" style="margin-bottom:10px;color:var(--blue);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">Security</p>
+          <h2>默认关闭，是这款工具箱最重要的默认值</h2>
+          <p>面向公网的服务器管理面板，暴露面越少越好。Miyuku Toolbox 不提供「网页里关闭自己」的入口——开启、关闭、改密都只能从 SSH 完成。</p>
+          <div class="sec-list">
+            <div class="sec-item">
+              <span class="icon-wrap"><svg class="icon"><use href="#ic-lock"/></svg></span>
+              <div><strong>不开启就不监听</strong><span>安装后没有任何后台端口。执行 <code>panel enable</code> 才会写入配置并通过 systemd 启动服务，<code>panel disable</code> 立即停止并关闭端口。</span></div>
+            </div>
+            <div class="sec-item">
+              <span class="icon-wrap"><svg class="icon"><use href="#ic-shield"/></svg></span>
+              <div><strong>登录与会话保护</strong><span>密码使用 PBKDF2-HMAC-SHA256（210,000 次迭代）加盐存储；会话 Cookie 为 HttpOnly + SameSite=Strict，12 小时过期；所有写请求校验 CSRF Token；同一 IP 连续失败 8 次后限流 1 分钟。</span></div>
+            </div>
+            <div class="sec-item">
+              <span class="icon-wrap"><svg class="icon"><use href="#ic-server"/></svg></span>
+              <div><strong>最小化运行权限</strong><span>systemd 单元启用 NoNewPrivileges 与 PrivateTmp；仅以只读方式读取 /proc 与系统信息，不提供文件管理、命令执行等高风险功能。</span></div>
+            </div>
+            <div class="sec-item">
+              <span class="icon-wrap"><svg class="icon"><use href="#ic-net"/></svg></span>
+              <div><strong>HTTPS 可选</strong><span>可直接指定 <code>--tls-cert</code> 与 <code>--tls-key</code> 启用 HTTPS，也可监听 127.0.0.1 交给现有 Nginx 反向代理处理证书。</span></div>
+            </div>
+          </div>
+        </div>
+        <aside class="stack-card">
+          <h3>技术栈与前端知识库</h3>
+          <ul class="stack-list">
+            <li><b>后端</b><span>Go 1.23 · 标准库 HTTP · 无第三方依赖 · 单静态二进制</span></li>
+            <li><b>前端</b><span>原生 HTML / CSS / JS · <code>embed</code> 内嵌 · 无构建步骤与外部 CDN</span></li>
+            <li><b>界面</b><span>白色主色、蓝色点缀、扁平化设计；响应式侧栏与可横向滚动表格</span></li>
+            <li><b>规范</b><span>参考 GoogleChrome/modern-web-guidance：原生表单 autocomplete、<code>&lt;dialog&gt;</code>、<code>popover="manual"</code> 通知、容器与网格布局</span></li>
+            <li><b>部署</b><span>systemd 服务 · 配置权限 0600 · 支持 Linux amd64 / arm64</span></li>
+          </ul>
+          <p class="stack-note">仓库：<a href="https://github.com/dawgnation1986/toolbox" rel="noopener">github.com/dawgnation1986/toolbox</a><br>发布包：<a href="https://github.com/dawgnation1986/toolbox/releases" rel="noopener">Releases</a> · 许可证：MIT</p>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <a class="brand" href="#top">
+        <span class="logo-mark" aria-hidden="true"><svg class="icon"><use href="#ic-terminal"/></svg></span>
+        <span>Miyuku <strong>Toolbox</strong></span>
+      </a>
+      <div class="footer-links">
+        <a href="https://github.com/dawgnation1986/toolbox" rel="noopener">GitHub</a>
+        <a href="https://github.com/dawgnation1986/toolbox/releases" rel="noopener">Releases</a>
+        <a href="https://raw.githubusercontent.com/dawgnation1986/toolbox/main/README.md" rel="noopener">README</a>
+        <a href="https://github.com/dawgnation1986/toolbox/blob/main/LICENSE" rel="noopener">MIT License</a>
+      </div>
+      <span class="copyright">© 2026 Miyuku Toolbox</span>
+    </div>
+  </footer>
+
+  <script>
+    document.addEventListener('click', async function (event) {
+      var btn = event.target.closest('[data-copy]');
+      if (!btn) return;
+      var target = document.querySelector(btn.getAttribute('data-copy'));
+      if (!target) return;
+      var text = target.textContent.trim();
+      var ok = false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        }
+      } catch (_) {}
+      if (!ok) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+        ta.remove();
+      }
+      var label = btn.textContent;
+      btn.textContent = ok ? '已复制' : '复制失败';
+      setTimeout(function () { btn.textContent = label; }, 1600);
+    });
+  </script>
+</body>
+</html>
