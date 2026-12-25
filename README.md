@@ -73,17 +73,39 @@ sudo toolbox
 
 之后查看状态、重置密码、修改端口 / 监听地址、关闭面板都可以在同一菜单里完成；没有 systemd 的环境可以选择「前台运行面板」，或执行 `sudo toolbox serve`。
 
+如果顶栏显示「未使用 systemd」或「配置已开启但面板未运行」，通常是重装 / 卸载后 `toolbox.service` 被移除了。普通 VPS（PID 1 是 systemd）执行下面命令即可重新写入并启动 systemd 服务，不会修改已有密码和端口：
+
+```bash
+sudo toolbox panel enable --listen 0.0.0.0 --port 8848
+# 也可以在终端菜单里操作：15) Web 管理面板 → 5) 启用 / 修复 systemd 托管
+```
+
+先确认当前环境是否真的支持 systemd：
+
+```bash
+ps -p 1 -o comm=            # 正常应输出 systemd
+ls -ld /run/systemd/system  # 存在该目录
+command -v systemctl        # 能找到 /usr/bin/systemctl
+echo "$TOOLBOX_CONFIG"       # 不应有值；有值请先 unset TOOLBOX_CONFIG
+```
+
+- **PID 1 不是 systemd**（常见于 OpenVZ / LXC / Docker 容器或 chroot）：容器内无法开启 systemd，这不是 Toolbox 能切换的开关；使用 `sudo toolbox serve` 前台运行，或交给宿主机 / 面板的守护进程托管。
+- **普通 Debian / Ubuntu VPS 但缺少 systemd**：可尝试 `sudo apt update && sudo apt install -y systemd systemd-sysv`，确认 `/sbin/init` 指向 systemd 后重启；云厂商自定义精简镜像或 OpenVZ 容器通常无法通过安装软件包解决。
+- **设置过 `TOOLBOX_CONFIG`**：Toolbox 会刻意跳过 systemd 操作，执行 `unset TOOLBOX_CONFIG` 后重新运行 `sudo toolbox`。
+
 ### 3. 面板菜单与脚本模式
 
 ```text
 15) Web 管理面板
-  1) 初始化并开启 Web 面板（默认配置一键开启 / 自定义）
-  2) 查看访问地址与运行状态
-  3) 重置登录密码
-  4) 修改端口 / 监听地址
-  5) 关闭 Web 面板
+  1) 查看访问地址与运行状态
+  2) 重置登录密码
+  3) 修改端口 / 监听地址
+  4) 关闭 Web 面板
+  5) 启用 / 修复 systemd 托管
   6) 前台运行面板（调试 / 无 systemd 时）
 ```
+
+未开启面板时菜单为「初始化并开启 Web 面板 / 查看当前配置」。
 
 `panel enable / disable / password` 仍然保留，适合写自动化脚本，平时不用记：
 
@@ -284,8 +306,8 @@ toolbox version
 ```bash
 go test ./...
 go vet ./...
-go build -ldflags "-X main.version=1.2.0" -o dist/toolbox .
-./build.sh 1.2.0        # 生成 dist/toolbox_1.2.0_linux_{amd64,arm64}.tar.gz 与 checksums.txt
+go build -ldflags "-X main.version=1.2.1" -o dist/toolbox .
+./build.sh 1.2.1        # 生成 dist/toolbox_1.2.1_linux_{amd64,arm64}.tar.gz 与 checksums.txt
 ```
 
 本地不安装 systemd 服务调试面板：

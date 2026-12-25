@@ -31,7 +31,7 @@ func main() {
 		if isTerminal(os.Stdin) {
 			err := runMenu(false)
 			if err != nil {
-				fmt.Fprintln(os.Stderr, "错误:", err)
+				fmt.Fprintln(os.Stderr, ce(ansiBold+ansiRed, "错误:"), ce(ansiRed, err.Error()))
 				os.Exit(1)
 			}
 			return
@@ -42,7 +42,7 @@ func main() {
 	var err error
 	switch os.Args[1] {
 	case "version", "--version", "-v":
-		fmt.Printf("toolbox %s\n", version)
+		fmt.Printf("%s %s\n", co(ansiBold+ansiCyan, "toolbox"), co(ansiBold+ansiGreen, version))
 	case "help", "--help", "-h":
 		usage()
 	case "menu", "tui":
@@ -92,18 +92,18 @@ func main() {
 	case "serve":
 		err = cmdServe()
 	default:
-		fmt.Fprintf(os.Stderr, "未知命令: %s\n\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "%s %s\n\n", ce(ansiBold+ansiRed, "未知命令:"), ce(ansiRed, os.Args[1]))
 		usage()
 		os.Exit(2)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		fmt.Fprintln(os.Stderr, ce(ansiBold+ansiRed, "错误:"), ce(ansiRed, err.Error()))
 		os.Exit(1)
 	}
 }
 
 func usage() {
-	fmt.Print(`Miyuku Toolbox - 云服务器工具箱
+	fmt.Print(colorizeUsage(`Miyuku Toolbox - 云服务器工具箱
 
 用法:
   sudo toolbox                    打开交互式终端菜单（推荐）
@@ -130,8 +130,8 @@ func usage() {
   update [--check] [--force]        检查更新 / 更新到最新版本
   autoupdate [status|on|off]        自动更新定时器（systemd timer）
   panel                            打开 Web 管理面板菜单
-  panel status                     查看面板状态
-  panel enable [选项]               脚本模式：直接开启 Web 管理面板（需 root）
+  panel status                     查看面板状态（含 systemd 与监听状态）
+  panel enable [选项]               脚本模式：直接开启 Web 管理面板并写入 systemd 服务（需 root）
   panel disable                    脚本模式：关闭 Web 管理面板（需 root）
   panel password [--password 密码]  脚本模式：重置面板密码（需 root）
   serve                            前台运行面板（由 systemd 调用）
@@ -143,11 +143,55 @@ func usage() {
   --password <密码>                设置登录密码（至少 8 位；留空则自动生成）
   --tls-cert <文件> --tls-key <文件> 启用 HTTPS（可复用宝塔 SSL 证书）
 
+systemd 说明:
+  面板默认写入 toolbox.service 并设置开机自启。若显示「未使用 systemd / 面板未运行」：
+  1. 普通 VPS：执行 sudo toolbox panel enable --listen 0.0.0.0 --port 8848
+  2. 容器 / OpenVZ（PID 1 不是 systemd）：容器内无法开启 systemd，改用 sudo toolbox serve 前台/守护运行
+  3. 终端菜单：15) Web 管理面板 → 5) 启用 / 修复 systemd 托管
+
 示例:
   curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/install.sh | sudo bash
   sudo toolbox
   # 在菜单里选择「Web 管理面板」→「初始化并开启 Web 面板」
-`)
+`))
+}
+
+func colorizeUsage(text string) string {
+	if !stdoutColor {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		trim := strings.TrimSpace(line)
+		switch {
+		case trim == "":
+			continue
+		case strings.HasPrefix(line, "Miyuku Toolbox"):
+			lines[i] = co(ansiBold+ansiCyan, line)
+		case !strings.HasPrefix(line, " ") && strings.HasSuffix(trim, ":"):
+			lines[i] = co(ansiBold+ansiYellow, line)
+		case strings.HasPrefix(trim, "#"):
+			lines[i] = co(ansiGray, line)
+		case strings.HasPrefix(line, "  "):
+			body := strings.TrimLeft(line, " ")
+			indent := line[:len(line)-len(body)]
+			if strings.HasPrefix(body, "sudo ") || strings.HasPrefix(body, "curl ") {
+				lines[i] = indent + co(ansiBold+ansiGreen, body)
+				continue
+			}
+			if strings.Contains(body, "→") && (strings.Contains(body, "普通 VPS") || strings.Contains(body, "容器") || strings.Contains(body, "终端菜单")) {
+				lines[i] = indent + co(ansiWhite, body)
+				continue
+			}
+			parts := strings.SplitN(body, "  ", 2)
+			if len(parts) == 2 {
+				lines[i] = indent + co(ansiBold+ansiGreen, parts[0]) + "  " + co(ansiWhite, parts[1])
+			} else {
+				lines[i] = indent + co(ansiGreen, body)
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func cmdSysinfo(args []string) error {
@@ -160,16 +204,19 @@ func cmdSysinfo(args []string) error {
 	if *asJSON {
 		return printJSON(ov)
 	}
-	fmt.Printf("主机名:   %s\n", ov.Hostname)
-	fmt.Printf("系统:     %s\n", ov.OS)
-	fmt.Printf("内核:     %s (%s)\n", ov.Kernel, ov.Arch)
-	fmt.Printf("运行时间: %s\n", humanDuration(ov.Uptime))
-	fmt.Printf("CPU:      %s (%d 核, 负载 %.2f / %.2f / %.2f, 使用率 %.1f%%)\n", ov.CPU.Model, ov.CPU.Cores, ov.CPU.Load1, ov.CPU.Load5, ov.CPU.Load15, ov.CPU.UsagePercent)
-	fmt.Printf("内存:     %s / %s (%.1f%%), Swap %s / %s\n", humanBytes(ov.Memory.Used), humanBytes(ov.Memory.Total), ov.Memory.Percent, humanBytes(ov.Memory.SwapUsed), humanBytes(ov.Memory.SwapTotal))
+	fmt.Printf("%s %s\n", cLabel("主机名:  "), cBold(ov.Hostname))
+	fmt.Printf("%s %s\n", cLabel("系统:    "), co(ansiCyan, ov.OS))
+	fmt.Printf("%s %s %s\n", cLabel("内核:    "), co(ansiCyan, ov.Kernel), cGray("("+ov.Arch+")"))
+	fmt.Printf("%s %s\n", cLabel("运行时间:"), co(ansiGreen, humanDuration(ov.Uptime)))
+	cpuDetails := cGray(fmt.Sprintf("(%d 核, 负载 %.2f / %.2f / %.2f, 使用率 ", ov.CPU.Cores, ov.CPU.Load1, ov.CPU.Load5, ov.CPU.Load15)) + co(percentColor(ov.CPU.UsagePercent), fmt.Sprintf("%.1f%%", ov.CPU.UsagePercent)) + cGray(")")
+	fmt.Printf("%s %s %s\n", cLabel("CPU:     "), co(ansiWhite, ov.CPU.Model), cpuDetails)
+	memLine := fmt.Sprintf("%s / %s（%s）, Swap %s / %s", co(ansiCyan, humanBytes(ov.Memory.Used)), cGray(humanBytes(ov.Memory.Total)), co(percentColor(ov.Memory.Percent), fmt.Sprintf("%.1f%%", ov.Memory.Percent)), co(ansiCyan, humanBytes(ov.Memory.SwapUsed)), cGray(humanBytes(ov.Memory.SwapTotal)))
+	fmt.Printf("%s %s\n", cLabel("内存:    "), memLine)
 	for _, d := range ov.Disks {
-		fmt.Printf("磁盘:     %s -> %s (%s) %s / %s (%.1f%%)\n", d.Device, d.Mount, d.FSType, humanBytes(d.Used), humanBytes(d.Total), d.Percent)
+		diskLine := fmt.Sprintf("%s -> %s %s %s / %s %s", co(ansiCyan, d.Device), co(ansiBold+ansiWhite, d.Mount), co(ansiPurple, "("+d.FSType+")"), co(ansiYellow, humanBytes(d.Used)), cGray(humanBytes(d.Total)), co(percentColor(d.Percent), fmt.Sprintf("(%.1f%%)", d.Percent)))
+		fmt.Printf("%s %s\n", cLabel("磁盘:    "), diskLine)
 	}
-	fmt.Printf("IP:       %s\n", strings.Join(ov.IPs, ", "))
+	fmt.Printf("%s %s\n", cLabel("IP:      "), co(ansiBold+ansiCyan, strings.Join(ov.IPs, ", ")))
 	return nil
 }
 
@@ -184,12 +231,17 @@ func cmdPorts(args []string) error {
 		return printJSON(ports)
 	}
 	if len(ports) == 0 {
-		fmt.Println("没有发现监听中的 TCP 端口")
+		fmt.Println(cYellow("没有发现监听中的 TCP 端口"))
 		return nil
 	}
-	fmt.Printf("%-5s %-24s %-6s %-7s %s\n", "协议", "地址", "端口", "PID", "进程")
+	fmt.Printf("%s %s %s %s %s\n", cLabel(fmt.Sprintf("%-5s", "协议")), cLabel(fmt.Sprintf("%-24s", "地址")), cLabel(fmt.Sprintf("%-6s", "端口")), cLabel(fmt.Sprintf("%-7s", "PID")), cLabel("进程"))
 	for _, p := range ports {
-		fmt.Printf("%-5s %-24s %-6d %-7d %s\n", p.Proto, p.Address, p.Port, p.PID, p.Process)
+		proto := co(ansiPurple, fmt.Sprintf("%-5s", p.Proto))
+		addr := co(ansiCyan, fmt.Sprintf("%-24s", p.Address))
+		port := co(ansiBold+ansiYellow, fmt.Sprintf("%-6d", p.Port))
+		pid := co(ansiGray, fmt.Sprintf("%-7d", p.PID))
+		proc := co(ansiWhite, p.Process)
+		fmt.Printf("%s %s %s %s %s\n", proto, addr, port, pid, proc)
 	}
 	return nil
 }
@@ -211,9 +263,9 @@ func cmdDNS(args []string) error {
 	if *asJSON {
 		return printJSON(res)
 	}
-	fmt.Printf("%s (%s) %.1fms\n", res.Host, res.Type, res.DurationMS)
+	fmt.Printf("%s %s %s %s\n", co(ansiBold+ansiCyan, res.Host), co(ansiBold+ansiYellow, "("+res.Type+")"), co(ansiGreen, fmt.Sprintf("%.1fms", res.DurationMS)), cGray("解析结果:"))
 	for _, r := range res.Records {
-		fmt.Println(" ", r)
+		fmt.Printf("  %s %s\n", co(ansiBlue, "•"), co(ansiWhite, r))
 	}
 	return nil
 }
@@ -235,7 +287,7 @@ func cmdTCP(args []string) error {
 	if !res.OK {
 		return fmt.Errorf("%s 不通: %s (%.1fms)", res.Address, res.Error, res.DurationMS)
 	}
-	fmt.Printf("%s 连通 (%.1fms)\n", res.Address, res.DurationMS)
+	fmt.Println(cOK(fmt.Sprintf("%s 连通（%.1fms）", res.Address, res.DurationMS)))
 	return nil
 }
 
@@ -259,10 +311,31 @@ func cmdHTTP(args []string) error {
 	if !res.OK {
 		return errors.New(res.Error)
 	}
-	fmt.Printf("%s %.1fms\n", res.Status, res.DurationMS)
-	fmt.Printf("最终地址: %s\n远程 IP: %s\n协议: %s\n", res.FinalURL, res.RemoteIP, res.HTTPVersion)
+	statusCode := ansiGreen
+	httpCode := 0
+	if fields := strings.Fields(res.Status); len(fields) > 0 {
+		httpCode, _ = strconv.Atoi(fields[0])
+	}
+	if httpCode >= 400 && httpCode < 500 {
+		statusCode = ansiYellow
+	} else if httpCode >= 500 {
+		statusCode = ansiRed
+	}
+	fmt.Printf("%s %s\n", co(ansiBold+statusCode, res.Status), co(ansiCyan, fmt.Sprintf("%.1fms", res.DurationMS)))
+	fmt.Printf("%s %s\n", cLabel("最终地址:"), co(ansiBlue+ansiUnder, res.FinalURL))
+	fmt.Printf("%s %s\n", cLabel("远程 IP: "), co(ansiCyan, res.RemoteIP))
+	fmt.Printf("%s %s\n", cLabel("协议:    "), co(ansiPurple, res.HTTPVersion))
 	if res.TLS != nil {
-		fmt.Printf("TLS: %s / %s\n证书: %s\n颁发者: %s\n到期: %s (剩余 %d 天)\n", res.TLS.Version, res.TLS.Cipher, res.TLS.Subject, res.TLS.Issuer, res.TLS.NotAfter, res.TLS.DaysLeft)
+		daysCode := ansiGreen
+		if res.TLS.DaysLeft <= 15 {
+			daysCode = ansiRed
+		} else if res.TLS.DaysLeft <= 30 {
+			daysCode = ansiYellow
+		}
+		fmt.Printf("%s %s %s %s\n", cLabel("TLS:     "), co(ansiCyan, res.TLS.Version), cGray("/"), co(ansiCyan, res.TLS.Cipher))
+		fmt.Printf("%s %s\n", cLabel("证书:    "), co(ansiWhite, res.TLS.Subject))
+		fmt.Printf("%s %s\n", cLabel("颁发者:  "), co(ansiPurple, res.TLS.Issuer))
+		fmt.Printf("%s %s %s\n", cLabel("到期:    "), co(ansiWhite, res.TLS.NotAfter), co(ansiBold+daysCode, fmt.Sprintf("(剩余 %d 天)", res.TLS.DaysLeft)))
 	}
 	return nil
 }
@@ -446,39 +519,58 @@ func enablePanel(cfgPath string, cfg config.Config, port int, listen, password, 
 
 func printEnableResult(res enableResult, cli bool) {
 	cfg := res.cfg
-	fmt.Println("面板已开启。")
+	fmt.Println(cOK("Web 管理面板已开启"))
 	for i, u := range res.urls {
 		if i == 0 {
-			fmt.Printf("  访问地址: %s\n", u)
+			fmt.Printf("  %s %s\n", cLabel("访问地址:"), co(ansiBold+ansiCyan, u))
 		} else {
-			fmt.Printf("  备用地址: %s\n", u)
+			fmt.Printf("  %s %s\n", cLabel("备用地址:"), co(ansiCyan, u))
 		}
 	}
-	fmt.Printf("  管理员账号: %s\n", cfg.Panel.Username)
+	fmt.Printf("  %s %s\n", cLabel("管理员账号:"), co(ansiCyan, cfg.Panel.Username))
 	if res.newPassword != "" {
-		fmt.Printf("  面板密码: %s   （仅本次显示，请妥善保存）\n", res.newPassword)
+		fmt.Printf("  %s %s  %s\n", cLabel("面板密码:"), co(ansiBold+ansiYellow, res.newPassword), cYellow("（仅本次显示，请妥善保存）"))
 	} else {
-		fmt.Println("  面板密码: 保持不变（如需重置可在终端菜单中操作）")
+		fmt.Printf("  %s %s\n", cLabel("面板密码:"), co(ansiGreen, "保持不变")+cGray("（如需重置可在终端菜单中操作）"))
 	}
 	if !res.started {
 		fmt.Println()
-		fmt.Println("未检测到可用的 systemd，面板进程尚未启动。")
-		fmt.Println("可在终端菜单选择「Web 管理面板 → 前台运行面板」，或运行: sudo toolbox serve")
+		fmt.Println(cWarn("面板进程尚未启动（未使用 systemd）。"))
+		reason := systemdUnavailableReason()
+		if reason == "" {
+			reason = "当前环境未使用 systemd"
+		}
+		fmt.Printf("  %s %s\n", co(ansiBold+ansiRed, "原因:"), co(ansiRed, reason))
+		fmt.Printf("  %s %s\n", cLabel("修复方式:"), co(ansiYellow, panelSystemdFixCommand(cfg)))
+		fmt.Printf("  %s %s\n", cLabel("临时启动:"), co(ansiCyan, "sudo toolbox serve")+cGray("（前台运行，日志直接输出到当前终端）"))
+		if strings.Contains(reason, "不是由 systemd") {
+			fmt.Println(cGray("  容器 / OpenVZ 内无法开启 systemd，保持前台运行或交给宿主机守护进程托管即可。"))
+		}
 	}
 	fmt.Println()
-	fmt.Println("端口放行：")
+	fmt.Println(cSection("端口放行"))
 	if res.fw.AutoMessage != "" {
-		fmt.Printf("  %s\n", res.fw.AutoMessage)
+		code := ansiYellow
+		if strings.Contains(res.fw.AutoMessage, "成功") || strings.Contains(res.fw.AutoMessage, "已放行") || strings.Contains(res.fw.AutoMessage, "无需") || strings.Contains(res.fw.AutoMessage, "已允许") {
+			code = ansiGreen
+		} else if strings.Contains(res.fw.AutoMessage, "失败") || strings.Contains(res.fw.AutoMessage, "未") {
+			code = ansiRed
+		}
+		fmt.Printf("  %s %s\n", cLabel("自动放行:"), co(code, res.fw.AutoMessage))
 	}
 	if res.fw.Backend != "" {
-		fmt.Printf("  本机防火墙: %s（%s）｜ 服务器面板: %s ｜ 云厂商: %s\n", res.fw.Backend, activeText(res.fw.BackendActive), panelText(res.fw.Panel), res.fw.Provider)
+		activeCode := ansiGreen
+		if !res.fw.BackendActive {
+			activeCode = ansiYellow
+		}
+		fmt.Printf("  %s %s（%s）｜ %s %s ｜ %s %s\n", cLabel("本机防火墙:"), co(ansiCyan, res.fw.Backend), co(activeCode, activeText(res.fw.BackendActive)), cLabel("服务器面板:"), co(ansiPurple, panelText(res.fw.Panel)), cLabel("云厂商:"), co(ansiMagenta, res.fw.Provider))
 	}
 	for _, step := range res.fw.Steps {
-		fmt.Printf("  - %s\n", step)
+		fmt.Printf("  %s %s\n", co(ansiBlue, "•"), co(ansiWhite, step))
 	}
 	fmt.Println()
 	if cli {
-		fmt.Println("以后管理面板：运行 sudo toolbox，选择「Web 管理面板」。")
+		fmt.Println(cInfo("以后管理面板：运行 sudo toolbox，选择「Web 管理面板」。"))
 	}
 }
 
@@ -497,14 +589,34 @@ func panelText(panel string) string {
 }
 
 func printFirewallReport(fw firewall.Report) {
-	fmt.Printf("检测端口: TCP %d\n", fw.Port)
-	fmt.Printf("本机防火墙: %s（%s），端口状态: %s\n", fw.Backend, activeText(fw.BackendActive), map[bool]string{true: "已放行 / 无拦截", false: "未放行"}[fw.AllowsPort])
-	fmt.Printf("服务器面板: %s\n", panelText(fw.Panel))
-	fmt.Printf("云厂商:     %s\n", fw.Provider)
-	fmt.Printf("自动放行结果: %s\n\n", fw.AutoMessage)
-	fmt.Println("放行位置指引：")
+	fmt.Println(cSection("防火墙与端口放行"))
+	fmt.Printf("%s %s\n", cLabel("检测端口:"), co(ansiBold+ansiCyan, fmt.Sprintf("TCP %d", fw.Port)))
+	state := "未放行"
+	stateCode := ansiRed
+	if fw.AllowsPort {
+		state = "已放行 / 无拦截"
+		stateCode = ansiGreen
+	}
+	activeCode := ansiYellow
+	if fw.BackendActive {
+		activeCode = ansiGreen
+	}
+	fmt.Printf("%s %s（%s），%s %s\n", cLabel("本机防火墙:"), co(ansiCyan, fw.Backend), co(activeCode, activeText(fw.BackendActive)), cLabel("端口状态:"), co(ansiBold+stateCode, state))
+	fmt.Printf("%s %s\n", cLabel("服务器面板:"), co(ansiPurple, panelText(fw.Panel)))
+	fmt.Printf("%s %s\n", cLabel("云厂商:    "), co(ansiMagenta, fw.Provider))
+	if fw.AutoMessage != "" {
+		code := ansiYellow
+		if strings.Contains(fw.AutoMessage, "成功") || strings.Contains(fw.AutoMessage, "已放行") || strings.Contains(fw.AutoMessage, "无需") || strings.Contains(fw.AutoMessage, "已允许") {
+			code = ansiGreen
+		} else if strings.Contains(fw.AutoMessage, "失败") || strings.Contains(fw.AutoMessage, "未") {
+			code = ansiRed
+		}
+		fmt.Printf("%s %s\n", cLabel("自动放行结果:"), co(code, fw.AutoMessage))
+	}
+	fmt.Println()
+	fmt.Println(cSection("放行位置指引"))
 	for _, step := range fw.Steps {
-		fmt.Printf("  - %s\n", step)
+		fmt.Printf("  %s %s\n", co(ansiBlue, "•"), co(ansiWhite, step))
 	}
 }
 
@@ -520,8 +632,8 @@ func panelDisable() error {
 	if err := disablePanel(cfgPath, cfg); err != nil {
 		return err
 	}
-	fmt.Println("面板已关闭，监听端口已停止。")
-	fmt.Println("重新开启：运行 sudo toolbox，选择「Web 管理面板 → 初始化并开启 Web 面板」。")
+	fmt.Println(cOK("面板已关闭，监听端口已停止。"))
+	fmt.Println(cInfo("重新开启：运行 sudo toolbox，选择「Web 管理面板 → 初始化并开启 Web 面板」。"))
 	return nil
 }
 
@@ -550,42 +662,73 @@ func panelStatus() error {
 
 func printPanelStatus(cfgPath string, cfg config.Config) {
 	state := "已关闭"
+	stateCode := ansiYellow
 	if cfg.Panel.Enabled {
 		state = "已开启"
+		stateCode = ansiGreen
 	}
-	fmt.Printf("面板状态: %s\n", state)
-	fmt.Printf("监听地址: %s:%d\n", cfg.Panel.Listen, cfg.Panel.Port)
-	fmt.Printf("登录账号: %s\n", cfg.Panel.Username)
+	fmt.Printf("%s %s\n", cLabel("面板状态:"), co(ansiBold+stateCode, state))
+	fmt.Printf("%s %s\n", cLabel("监听地址:"), co(ansiBold+ansiCyan, panelAddr(cfg)))
+	fmt.Printf("%s %s\n", cLabel("登录账号:"), co(ansiCyan, cfg.Panel.Username))
 	if cfg.Panel.PasswordHash != "" {
-		fmt.Println("登录密码: 已设置")
+		fmt.Printf("%s %s\n", cLabel("登录密码:"), co(ansiGreen, "已设置"))
 	} else {
-		fmt.Println("登录密码: 未设置")
+		fmt.Printf("%s %s\n", cLabel("登录密码:"), co(ansiYellow, "未设置"))
 	}
 	if cfg.Panel.TLSCert != "" {
-		fmt.Printf("HTTPS:    已配置 (%s)\n", cfg.Panel.TLSCert)
+		fmt.Printf("%s %s\n", cLabel("HTTPS:    "), co(ansiGreen, "已配置 ("+cfg.Panel.TLSCert+")"))
 	} else {
-		fmt.Println("HTTPS:    未配置（仅 HTTP）")
+		fmt.Printf("%s %s\n", cLabel("HTTPS:    "), co(ansiDim, "未配置（仅 HTTP）"))
 	}
-	fmt.Printf("配置文件: %s\n", cfgPath)
+	fmt.Printf("%s %s\n", cLabel("配置文件:"), co(ansiGray, cfgPath))
+	listening := panelListening(cfg)
 	if useSystemd() && sysd.WriterExists() {
-		fmt.Printf("systemd:  %s\n", sysd.StatusText())
+		st := sysd.StatusText()
+		stCode := ansiYellow
+		portState := "端口未监听"
+		if listening {
+			portState = "端口已监听"
+		}
+		if st == "运行中" && listening {
+			stCode = ansiGreen
+		}
+		fmt.Printf("%s systemd %s（%s）\n", cLabel("systemd:  "), co(ansiBold+stCode, st), portState)
 	} else {
-		fmt.Println("systemd:  未使用")
+		if cfg.Panel.Enabled && listening {
+			fmt.Printf("%s %s\n", cLabel("systemd:  "), co(ansiYellow, "未使用 · 面板手动 / 前台运行中"))
+		} else if cfg.Panel.Enabled {
+			fmt.Printf("%s %s\n", cLabel("systemd:  "), co(ansiRed, "未使用 · 面板未运行"))
+		} else {
+			fmt.Printf("%s %s\n", cLabel("systemd:  "), co(ansiYellow, "未使用"))
+		}
+	}
+	if hint := panelSystemdHint(cfg); hint != "" {
+		hintCode := ansiYellow
+		if strings.Contains(hint, "不是由 systemd") || strings.Contains(hint, "未安装") || strings.Contains(hint, "无法") || strings.Contains(hint, "未运行") {
+			hintCode = ansiRed
+		}
+		fmt.Printf("%s %s\n", co(ansiBold+ansiYellow, "systemd 提示:"), co(hintCode, hint))
 	}
 	if cfg.Panel.Enabled {
 		fw := firewall.Inspect(cfg.Panel.Port)
 		state := "未放行"
+		stateCode := ansiRed
 		if fw.AllowsPort {
 			state = "已放行 / 无拦截"
+			stateCode = ansiGreen
 		}
-		fmt.Printf("端口放行: 本机防火墙 %s（%s），TCP %d %s；面板 %s；云厂商 %s\n", fw.Backend, activeText(fw.BackendActive), cfg.Panel.Port, state, panelText(fw.Panel), fw.Provider)
-		fmt.Println("          需要放行或查看步骤：sudo toolbox → 防火墙与端口放行")
+		activeCode := ansiYellow
+		if fw.BackendActive {
+			activeCode = ansiGreen
+		}
+		fmt.Printf("%s 本机防火墙 %s（%s），TCP %s %s；面板 %s；云厂商 %s\n", cLabel("端口放行:"), co(ansiCyan, fw.Backend), co(activeCode, activeText(fw.BackendActive)), co(ansiBold+ansiYellow, fmt.Sprint(cfg.Panel.Port)), co(ansiBold+stateCode, state), co(ansiPurple, panelText(fw.Panel)), co(ansiMagenta, fw.Provider))
+		fmt.Println(cInfo("需要放行或查看步骤：sudo toolbox → 防火墙与端口放行"))
 		scheme := "http"
 		if cfg.Panel.TLSCert != "" {
 			scheme = "https"
 		}
 		urls := accessURLs(scheme, cfg.Panel.Listen, cfg.Panel.Port)
-		fmt.Printf("访问地址: %s\n", urls[0])
+		fmt.Printf("%s %s\n", cLabel("访问地址:"), co(ansiBold+ansiCyan, urls[0]))
 	}
 }
 
@@ -607,11 +750,12 @@ func panelPassword(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("新密码: %s\n", newPassword)
+	fmt.Println(cOK("面板密码已重置"))
+	fmt.Printf("%s %s\n", cLabel("新密码:"), co(ansiBold+ansiYellow, newPassword))
 	if restarted {
-		fmt.Println("面板服务已重启，旧登录会话已失效。")
+		fmt.Println(cOK("面板服务已重启，旧登录会话已失效。"))
 	} else if cfg.Panel.Enabled {
-		fmt.Println("请重启面板服务后使新密码生效。")
+		fmt.Println(cWarn("面板服务未自动重启，请手动重启面板服务后使新密码生效。"))
 	}
 	return nil
 }

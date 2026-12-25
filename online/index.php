@@ -6,6 +6,18 @@ header("Content-Security-Policy: default-src 'self'; base-uri 'self'; form-actio
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
+$toolboxVersion = '1.2.1';
+$configFile = __DIR__ . '/config.php';
+if (is_file($configFile)) {
+    $cfg = @include $configFile;
+    if (is_array($cfg) && !empty($cfg['toolbox_version'])) {
+        $clean = preg_replace('/[^0-9.]/', '', (string) $cfg['toolbox_version']);
+        if ($clean !== '') {
+            $toolboxVersion = $clean;
+        }
+    }
+}
+$toolboxVersionHtml = htmlspecialchars($toolboxVersion, ENT_QUOTES, 'UTF-8');
 ?><!doctype html>
 <html lang="zh-CN">
 <head>
@@ -39,7 +51,7 @@ header('Referrer-Policy: no-referrer');
       <h1>填 SSH，剩下的交给我们</h1>
       <p class="lead">输入你的 Linux 云服务器 SSH 信息，官网通过 SSH 直接在线安装或卸载 <strong>Miyuku Toolbox</strong>。无需手动敲命令，任务进度实时回显。</p>
       <ul class="chips" aria-label="特点">
-        <li>固定官方版本 v1.2.0</li>
+        <li>固定官方版本 v<?= $toolboxVersionHtml ?></li>
         <li>不保存 SSH 密码</li>
         <li>支持 amd64 / arm64</li>
         <li>安装 / 卸载 / 清除配置</li>
@@ -80,7 +92,7 @@ header('Referrer-Policy: no-referrer');
             <input type="radio" name="action" value="install" checked>
             <span class="choice-body">
               <strong>安装 / 升级 Toolbox</strong>
-              <small>上传官方 v1.2.0 安装包并替换现有版本</small>
+              <small>上传官方 v<?= $toolboxVersionHtml ?> 安装包并替换现有版本</small>
             </span>
           </label>
           <label class="choice">

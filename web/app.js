@@ -1343,6 +1343,33 @@ async function loadUpdate() {
   }
 }
 
+function formatReleaseTime(value) {
+  if (!value) return '';
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return String(value);
+  const pad = n => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
+
+function updateVersionPill(kind, caption, version) {
+  return `<div class="version-pill ${kind}"><span class="version-pill-caption">${caption}</span><strong class="version-pill-value">${esc(version || '—')}</strong></div>`;
+}
+
+function updateBanner(tone, icon, title, desc) {
+  return `<div class="update-banner tone-${tone}">
+    <span class="update-banner-icon"><svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg></span>
+    <div class="update-banner-text"><strong>${title}</strong>${desc ? `<span>${desc}</span>` : ''}</div>
+  </div>`;
+}
+
+function updateVersionCompare(currentKind, latestKind, current, latest, latestCaption) {
+  return `<div class="version-compare">
+    ${updateVersionPill(currentKind, '当前版本', current)}
+    <span class="version-arrow" aria-hidden="true">→</span>
+    ${updateVersionPill(latestKind, latestCaption || '最新版本', latest)}
+  </div>`;
+}
+
 function renderUpdateCheck(d) {
   const host = $('#update-result');
   const applyBtn = $('#update-apply-btn');
@@ -1352,22 +1379,26 @@ function renderUpdateCheck(d) {
     if (applyBtn) applyBtn.hidden = true;
     return;
   }
-  const notes = d.notes ? `<pre class="log-pre small-pre">${esc(String(d.notes).trim())}</pre>` : '';
-  const link = d.release_url ? `<p><a href="${esc(d.release_url)}" target="_blank" rel="noopener noreferrer">在 GitHub 查看 Release 页面</a></p>` : '';
+  const notes = d.notes ? `<div class="update-notes"><h4><svg class="icon" aria-hidden="true"><use href="#i-log"/></svg>更新说明</h4><pre class="log-pre small-pre">${esc(String(d.notes).trim())}</pre></div>` : '';
+  const link = d.release_url ? `<p class="update-link"><a href="${esc(d.release_url)}" target="_blank" rel="noopener noreferrer">在 GitHub 查看 Release 页面 ↗</a></p>` : '';
   if (d.current === 'dev' || /dev/i.test(d.current)) {
-    host.innerHTML = `<div class="result-banner warn"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>当前是开发版本（dev），不支持在线更新</div><p class="muted">最新发布版本：<strong>${esc(d.latest || '—')}</strong></p>${link}`;
+    host.innerHTML = `${updateBanner('dev', 'i-terminal', `当前是开发版本（${esc(d.current)}）`, '开发版本不支持在线更新，请安装正式 Release 版本')}${updateVersionCompare('is-dev', 'is-latest', d.current, d.latest || '—', '最新发布')}${link}`;
     if (applyBtn) applyBtn.hidden = true;
     return;
   }
   if (d.has_update) {
-    host.innerHTML = `<div class="result-banner warn"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg>发现新版本 ${esc(d.latest)}（当前 ${esc(d.current)}）</div>${notes}${link}`;
+    const dateText = d.published_at ? ` · 发布于 ${esc(formatReleaseTime(d.published_at))}` : '';
+    host.innerHTML = `${updateBanner('new', 'i-update', `发现新版本 ${esc(d.latest)}`, `当前 ${esc(d.current)}${dateText}，建议立即更新`)}
+      ${updateVersionCompare('is-current', 'is-available', d.current, d.latest, '可更新到')}
+      ${notes}${link}`;
     if (applyBtn) {
       applyBtn.hidden = false;
       applyBtn.textContent = `立即更新到 ${d.latest}`;
       applyBtn.disabled = false;
     }
   } else {
-    host.innerHTML = `<div class="result-banner ok"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>当前已是最新版本（${esc(d.latest || d.current)}）</div>${link}`;
+    const desc = d.published_at ? `最新版本发布于 ${esc(formatReleaseTime(d.published_at))}，已与 GitHub Release 同步` : '已与 GitHub Release 保持同步';
+    host.innerHTML = `${updateBanner('ok', 'i-check', '当前已是最新版本', desc)}${updateVersionCompare('is-current', 'is-latest', d.current, d.latest || d.current, '最新版本')}${link}`;
     if (applyBtn) applyBtn.hidden = true;
   }
 }
@@ -1376,8 +1407,51 @@ function renderAutoUpdate(auto) {
   const tag = $('#autoupdate-tag');
   const host = $('#autoupdate-result');
   const btn = $('#autoupdate-btn');
-  if (tag) tag.textContent = auto.enabled ? (auto.timer_active ? '已开启 · 运行中' : '已开启 · 未激活') : '未开启';
-  if (host) host.innerHTML = `<div class="result-banner ${auto.enabled ? 'ok' : 'warn'}">${esc(auto.message || (auto.enabled ? '自动更新已开启' : '自动更新未开启'))}</div>`;
+  if (tag) {
+    tag.classList.remove('tag-ok', 'tag-warn', 'tag-off', 'tag-fail');
+    if (auto.enabled) {
+      tag.textContent = auto.timer_active ? '已开启 · 运行中' : '已开启 · 未激活';
+      tag.classList.add(auto.timer_active ? 'tag-ok' : 'tag-warn');
+    } else if (auto.supported === false) {
+      tag.textContent = '当前系统不支持';
+      tag.classList.add('tag-fail');
+    } else {
+      tag.textContent = '未开启';
+      tag.classList.add('tag-off');
+    }
+  }
+  if (host) {
+    let tone = 'off';
+    let icon = 'i-clock';
+    let title = '自动更新未开启';
+    let desc = auto.message || '开启后每天自动检查 GitHub Release，发现新版本自动下载、替换并重启服务';
+    if (auto.enabled) {
+      if (auto.timer_active) {
+        tone = 'ok';
+        icon = 'i-check';
+        title = '自动更新运行中';
+      } else {
+        tone = 'warn';
+        icon = 'i-update';
+        title = '自动更新已开启，但定时器未激活';
+      }
+    } else if (auto.supported === false) {
+      tone = 'fail';
+      icon = 'i-x';
+      title = '当前系统不支持自动更新';
+    }
+    const timerState = auto.supported === false ? '系统不支持' : auto.timer_active ? '运行中' : auto.enabled ? '未激活' : '未启用';
+    const timerStateClass = auto.supported === false ? 'state-fail' : auto.timer_active ? 'state-ok' : auto.enabled ? 'state-warn' : 'state-off';
+    const enableClass = auto.enabled ? 'state-ok' : 'state-off';
+    const nextRun = auto.next_run ? `<div class="auto-fact"><span>下次检查</span><strong class="state-info">${esc(auto.next_run)}</strong></div>` : '';
+    const timerPath = auto.timer_path ? `<div class="auto-fact auto-fact-wide"><span>定时器文件</span><code>${esc(auto.timer_path)}</code></div>` : '';
+    host.innerHTML = `${updateBanner(tone, icon, title, esc(desc))}
+      <div class="auto-facts">
+        <div class="auto-fact"><span>每日自动检查</span><strong class="${enableClass}">${auto.enabled ? '已开启' : '未开启'}</strong></div>
+        <div class="auto-fact"><span>systemd timer</span><strong class="${timerStateClass}">${timerState}</strong></div>
+        ${nextRun}${timerPath}
+      </div>`;
+  }
   if (btn) {
     btn.textContent = auto.enabled ? '关闭自动更新' : '开启自动更新';
     btn.disabled = !auto.supported && !auto.enabled;
@@ -1407,8 +1481,9 @@ async function onUpdateApply() {
   host.innerHTML = loadingHtml('正在下载、校验并替换程序文件…');
   try {
     const res = await api('/api/update/apply', { method: 'POST', body: { force: false } });
-    host.innerHTML = `<div class="result-banner ok"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>${esc(res.message || '更新完成')}</div>
-      <p class="result-meta">版本：<strong>${esc(res.result.from)} → ${esc(res.result.to)}</strong>，旧版本已备份为 ${esc(res.result.backup)}。如果面板服务重启，页面可能短暂无法访问，稍后刷新即可。</p>`;
+    host.innerHTML = `${updateBanner('ok', 'i-check', esc(res.message || '更新完成'), '程序已替换，旧版本已自动备份')}
+      ${updateVersionCompare('is-old', 'is-new', res.result.from, res.result.to, '已更新到')}
+      <p class="result-meta">旧版本备份：<strong>${esc(res.result.backup)}</strong>。如果面板服务重启，页面可能短暂无法访问，稍后刷新即可。</p>`;
     showToast('更新完成，服务即将重启', 'ok', 6000);
     if (btn) btn.hidden = true;
   } catch (ex) {

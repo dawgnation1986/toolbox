@@ -23,17 +23,6 @@ import (
 	"github.com/dawgnation1986/toolbox/internal/update"
 )
 
-const (
-	ansiReset  = "\033[0m"
-	ansiBold   = "\033[1m"
-	ansiDim    = "\033[2m"
-	ansiRed    = "\033[91m"
-	ansiGreen  = "\033[92m"
-	ansiYellow = "\033[93m"
-	ansiBlue   = "\033[94m"
-	ansiCyan   = "\033[96m"
-)
-
 var bannerLines = []string{
 	"███╗   ███╗  ██╗  ██╗   ██╗  ██╗   ██╗  ██╗  ██╗  ██╗   ██╗",
 	"████╗ ████║  ██║  ╚██╗ ██╔╝  ██║   ██║  ██║ ██╔╝  ██║   ██║",
@@ -110,15 +99,22 @@ func (t *tui) panelStateText() string {
 	if !cfg.Panel.Enabled {
 		return t.c(ansiYellow, "未开启（默认关闭，只能从 SSH 终端菜单开启）")
 	}
-	addr := fmt.Sprintf("%s:%d", cfg.Panel.Listen, cfg.Panel.Port)
+	addr := panelAddr(cfg)
+	listening := panelListening(cfg)
 	if useSystemd() && sysd.WriterExists() {
 		st := sysd.StatusText()
-		if st == "运行中" {
+		if st == "运行中" && listening {
 			return t.c(ansiGreen, "已开启 · systemd 运行中 · "+addr)
 		}
-		return t.c(ansiYellow, "已开启 · systemd "+st+" · "+addr)
+		if st == "运行中" {
+			return t.c(ansiYellow, "已开启 · systemd 启动中/端口尚未监听 · "+addr)
+		}
+		return t.c(ansiYellow, "已开启 · systemd "+st+" · "+addr+"（菜单 15 可修复）")
 	}
-	return t.c(ansiGreen, "已开启 · "+addr+"（未使用 systemd）")
+	if listening {
+		return t.c(ansiYellow, "运行中 · "+addr+"（未使用 systemd，菜单 15 可切回）")
+	}
+	return t.c(ansiRed, "配置已开启但面板未运行 · "+addr+"（未使用 systemd，菜单 15 查看修复方法）")
 }
 
 func (t *tui) section(title string) {
@@ -215,11 +211,11 @@ func (t *tui) askSecret(label, hint string) (string, error) {
 }
 
 func (t *tui) printErr(err error) {
-	fmt.Fprintf(t.out, "\n  %s %s\n", t.c(ansiRed, "✗"), err.Error())
+	fmt.Fprintf(t.out, "\n  %s %s\n", t.c(ansiBold+ansiRed, "✗"), t.c(ansiRed, err.Error()))
 }
 
 func (t *tui) printOK(msg string) {
-	fmt.Fprintf(t.out, "\n  %s %s\n", t.c(ansiGreen, "✓"), msg)
+	fmt.Fprintf(t.out, "\n  %s %s\n", t.c(ansiBold+ansiGreen, "✓"), t.c(ansiGreen, msg))
 }
 
 func (t *tui) pause() {
@@ -541,22 +537,28 @@ func (t *tui) httpProbe() error {
 func (t *tui) showHelp() error {
 	t.drawHeader()
 	t.section("帮助与关于")
-	fmt.Fprintf(t.out, "  %s\n", "Miyuku Toolbox 是一个单文件 Linux 云服务器工具箱，内置终端菜单和 Web 管理面板。")
-	fmt.Fprintf(t.out, "  %s\n", "Web 面板默认关闭且不会监听任何端口，只能在这台服务器的 SSH 终端里通过菜单开启。")
+	fmt.Fprintf(t.out, "  %s\n", t.c(ansiWhite, "Miyuku Toolbox 是一个单文件 Linux 云服务器工具箱，内置终端菜单和 Web 管理面板。"))
+	fmt.Fprintf(t.out, "  %s\n", t.c(ansiGray, "Web 面板默认关闭且不会监听任何端口，只能在这台服务器的 SSH 终端里通过菜单开启。"))
 	fmt.Fprintln(t.out)
-	fmt.Fprintf(t.out, "  %s\n", t.c(ansiBold, "常用操作："))
-	fmt.Fprintf(t.out, "  • 直接运行 %s 打开本菜单（也可以使用 %s）\n", t.c(ansiCyan, "sudo toolbox"), t.c(ansiCyan, "sudo tb"))
-	fmt.Fprintf(t.out, "  • 在「15) Web 管理面板」里选择「初始化并开启 Web 面板」，可直接回车使用一键默认配置（0.0.0.0:8848 + 随机密码 + 自动放行本机防火墙）")
+	fmt.Fprintf(t.out, "  %s\n", t.c(ansiBold+ansiCyan, "常用操作："))
+	fmt.Fprintf(t.out, "  %s 直接运行 %s 打开本菜单（也可以使用 %s）\n", t.c(ansiCyan, "•"), t.c(ansiBold+ansiGreen, "sudo toolbox"), t.c(ansiBold+ansiGreen, "sudo tb"))
+	fmt.Fprintf(t.out, "  %s 在「15) Web 管理面板」里选择「初始化并开启 Web 面板」，可直接回车使用一键默认配置（%s + %s + %s）\n", t.c(ansiCyan, "•"), t.c(ansiYellow, "0.0.0.0:8848"), t.c(ansiYellow, "随机密码"), t.c(ansiGreen, "自动放行本机防火墙"))
 	fmt.Fprintln(t.out)
-	fmt.Fprintf(t.out, "  • 初始化时会自动生成 16 位随机密码（只显示一次），也可以自己输入至少 8 位密码")
-	fmt.Fprintf(t.out, "  • 开启面板时会自动尝试放行本机防火墙（ufw / firewalld / iptables），并检测宝塔 / 1Panel 与云厂商，给出对应放行位置")
-	fmt.Fprintf(t.out, "  • 需要 HTTPS 时，可在宝塔/Nginx 把域名反代到 127.0.0.1:端口，或在脚本模式下传 --tls-cert / --tls-key")
+	fmt.Fprintf(t.out, "  %s 初始化时会自动生成 16 位随机密码（只显示一次），也可以自己输入至少 8 位密码\n", t.c(ansiCyan, "•"))
+	fmt.Fprintf(t.out, "  %s 开启面板时会自动尝试放行本机防火墙（ufw / firewalld / iptables），并检测宝塔 / 1Panel 与云厂商，给出对应放行位置\n", t.c(ansiCyan, "•"))
+	fmt.Fprintf(t.out, "  %s 需要 HTTPS 时，可在宝塔/Nginx 把域名反代到 127.0.0.1:端口，或在脚本模式下传 %s / %s\n", t.c(ansiCyan, "•"), t.c(ansiCyan, "--tls-cert"), t.c(ansiCyan, "--tls-key"))
 	fmt.Fprintln(t.out)
-	fmt.Fprintf(t.out, "  %s\n", t.c(ansiBold, "脚本模式（可选）："))
-	fmt.Fprintf(t.out, "  %s\n", "toolbox sysinfo | ports | dns | tcp | http | firewall | checkup | disk | largefiles | services | logs | speed | sshauth | siteenv | packages | backup | update | autoupdate | panel status | panel enable | panel disable")
+	fmt.Fprintf(t.out, "  %s\n", t.c(ansiBold+ansiYellow, "systemd 托管说明："))
+	fmt.Fprintf(t.out, "  %s 面板默认写入 %s 并设置开机自启；若顶栏显示「未使用 systemd」：\n", t.c(ansiCyan, "•"), t.c(ansiCyan, "toolbox.service"))
+	fmt.Fprintf(t.out, "    %s 普通 VPS：执行 %s 可写入并启动 systemd 服务\n", t.c(ansiGreen, "1."), t.c(ansiBold+ansiGreen, "sudo toolbox panel enable --listen 0.0.0.0 --port 8848"))
+	fmt.Fprintf(t.out, "    %s 也可以在本菜单「15) Web 管理面板」→「%s」一键修复\n", t.c(ansiGreen, "2."), t.c(ansiBold+ansiGreen, "5) 启用 / 修复 systemd 托管"))
+	fmt.Fprintf(t.out, "    %s 容器 / OpenVZ（PID 1 不是 systemd）：容器内无法开启 systemd，请用「%s」前台运行\n", t.c(ansiGreen, "3."), t.c(ansiBold+ansiGreen, "6) 前台运行面板"))
 	fmt.Fprintln(t.out)
-	fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiDim, "项目地址:"), "https://github.com/dawgnation1986/toolbox")
-	fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiDim, "配置文件:"), t.cfgPath)
+	fmt.Fprintf(t.out, "  %s\n", t.c(ansiBold+ansiCyan, "脚本模式（可选）："))
+	fmt.Fprintf(t.out, "  %s\n", t.c(ansiGray, "toolbox sysinfo | ports | dns | tcp | http | firewall | checkup | disk | largefiles | services | logs | speed | sshauth | siteenv | packages | backup | update | autoupdate | panel status | panel enable | panel disable"))
+	fmt.Fprintln(t.out)
+	fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold+ansiBlue, "项目地址:"), t.c(ansiBlue+ansiUnder, "https://github.com/dawgnation1986/toolbox"))
+	fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold+ansiBlue, "配置文件:"), t.c(ansiCyan, t.cfgPath))
 	t.pause()
 	return nil
 }
@@ -606,10 +608,17 @@ func (t *tui) webPanelMenu() error {
 		t.item("2", "重置登录密码", "")
 		t.item("3", "修改端口 / 监听地址", "")
 		t.item("4", "关闭 Web 面板", "")
-		t.item("5", "前台运行面板（调试 / 无 systemd 时）", "")
+		systemdTag := t.c(ansiGreen, "推荐 · 开机自启")
+		if useSystemd() && sysd.WriterExists() && sysd.StatusText() == "运行中" && panelListening(cfg) {
+			systemdTag = t.c(ansiGreen, "当前已启用")
+		} else if !sysd.Available() || !useSystemd() {
+			systemdTag = t.c(ansiRed, "当前系统不可用 / 已禁用")
+		}
+		t.item("5", "启用 / 修复 systemd 托管", systemdTag)
+		t.item("6", "前台运行面板（调试 / 无 systemd 时）", "")
 		t.item("0", "返回主菜单", "")
 		fmt.Fprintln(t.out)
-		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-5]"), "", "")
+		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-6]"), "", "")
 		if err != nil {
 			return eofOK(err)
 		}
@@ -631,39 +640,55 @@ func (t *tui) webPanelMenu() error {
 				return eofOK(err)
 			}
 		case "5":
+			if err := t.webEnableSystemd(cfg); err != nil {
+				return eofOK(err)
+			}
+		case "6":
 			if err := t.webServeForeground(cfg); err != nil {
 				return eofOK(err)
 			}
 		case "0":
 			return nil
 		default:
-			t.printErr(errors.New("无效选项，请输入 0-5 之间的数字"))
+			t.printErr(errors.New("无效选项，请输入 0-6 之间的数字"))
 			t.pause()
 		}
 	}
 }
 
 func (t *tui) panelInfo(cfg config.Config) {
+	listening := panelListening(cfg)
 	if cfg.Panel.Enabled {
-		fmt.Fprintf(t.out, "  面板状态: %s\n", t.c(ansiGreen, "已开启"))
+		fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "面板状态:"), t.c(ansiGreen, "已开启"))
 		if useSystemd() && sysd.WriterExists() {
-			fmt.Fprintf(t.out, "  服务状态: systemd %s\n", sysd.StatusText())
+			st := sysd.StatusText()
+			stCode := ansiYellow
+			portState := "端口未监听"
+			if listening {
+				portState = "端口已监听"
+			}
+			if st == "运行中" && listening {
+				stCode = ansiGreen
+			}
+			fmt.Fprintf(t.out, "  %s systemd %s（%s）\n", t.c(ansiBold, "服务状态:"), t.c(stCode, st), portState)
+		} else if listening {
+			fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "服务状态:"), t.c(ansiYellow, "运行中（未使用 systemd，前台 / 手动启动）"))
 		} else {
-			fmt.Fprintf(t.out, "  服务状态: %s\n", t.c(ansiYellow, "未使用 systemd（可用菜单 5 前台运行）"))
+			fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "服务状态:"), t.c(ansiRed, "未运行（未使用 systemd）"))
 		}
 	} else {
-		fmt.Fprintf(t.out, "  面板状态: %s\n", t.c(ansiYellow, "未开启（默认关闭）"))
+		fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "面板状态:"), t.c(ansiYellow, "未开启（默认关闭）"))
 	}
-	fmt.Fprintf(t.out, "  监听地址: %s:%d\n", cfg.Panel.Listen, cfg.Panel.Port)
+	fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "监听地址:"), t.c(ansiCyan, panelAddr(cfg)))
 	if cfg.Panel.TLSCert != "" {
-		fmt.Fprintf(t.out, "  HTTPS:    已配置 (%s)\n", cfg.Panel.TLSCert)
+		fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "HTTPS:"), t.c(ansiGreen, "已配置 ("+cfg.Panel.TLSCert+")"))
 	} else {
-		fmt.Fprintf(t.out, "  HTTPS:    %s\n", t.c(ansiDim, "未配置（仅 HTTP，可由 Nginx 反代提供 HTTPS）"))
+		fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "HTTPS:"), t.c(ansiDim, "未配置（仅 HTTP，可由 Nginx 反代提供 HTTPS）"))
 	}
 	if cfg.Panel.PasswordHash != "" {
-		fmt.Fprintf(t.out, "  登录账号: %s   登录密码: 已设置\n", cfg.Panel.Username)
+		fmt.Fprintf(t.out, "  %s %s   登录密码: %s\n", t.c(ansiBold, "登录账号:"), t.c(ansiCyan, cfg.Panel.Username), t.c(ansiGreen, "已设置"))
 	} else {
-		fmt.Fprintf(t.out, "  登录账号: %s   登录密码: 未设置\n", cfg.Panel.Username)
+		fmt.Fprintf(t.out, "  %s %s   登录密码: %s\n", t.c(ansiBold, "登录账号:"), t.c(ansiCyan, cfg.Panel.Username), t.c(ansiYellow, "未设置"))
 	}
 	if cfg.Panel.Enabled {
 		scheme := "http"
@@ -671,9 +696,16 @@ func (t *tui) panelInfo(cfg config.Config) {
 			scheme = "https"
 		}
 		urls := accessURLs(scheme, cfg.Panel.Listen, cfg.Panel.Port)
-		fmt.Fprintf(t.out, "  访问地址: %s\n", t.c(ansiCyan, urls[0]))
+		fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "访问地址:"), t.c(ansiCyan, urls[0]))
 		for _, u := range urls[1:] {
-			fmt.Fprintf(t.out, "  备用地址: %s\n", u)
+			fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiDim, "备用地址:"), t.c(ansiDim, u))
+		}
+		if hint := panelSystemdHint(cfg); hint != "" {
+			hintCode := ansiYellow
+			if strings.Contains(hint, "不是由 systemd") || strings.Contains(hint, "未安装") || strings.Contains(hint, "无法") || strings.Contains(hint, "未运行") {
+				hintCode = ansiRed
+			}
+			fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold+ansiYellow, "systemd 提示:"), t.c(hintCode, hint))
 		}
 	}
 }
@@ -826,8 +858,17 @@ func (t *tui) printEnableResultTUI(res enableResult) {
 	}
 	if !res.started {
 		fmt.Fprintln(t.out)
-		fmt.Fprintf(t.out, "  %s\n", t.c(ansiYellow, "未检测到可用的 systemd，配置已保存但面板进程尚未启动。"))
-		fmt.Fprintf(t.out, "  请返回「Web 管理面板」选择「前台运行面板」临时启动，或运行 %s。\n", t.c(ansiCyan, "sudo toolbox serve"))
+		fmt.Fprintf(t.out, "  %s\n", t.c(ansiBold+ansiYellow, "! 面板进程尚未启动（未使用 systemd）。"))
+		reason := systemdUnavailableReason()
+		if reason == "" {
+			reason = "当前环境未使用 systemd"
+		}
+		fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold+ansiRed, "原因:"), t.c(ansiRed, reason))
+		fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold+ansiBlue, "修复方式:"), t.c(ansiYellow, panelSystemdFixCommand(cfg)))
+		fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold+ansiBlue, "临时启动:"), t.c(ansiCyan, "sudo toolbox serve")+t.c(ansiDim, "（或菜单 15 → 6 前台运行）"))
+		if strings.Contains(reason, "不是由 systemd") {
+			fmt.Fprintf(t.out, "  %s\n", t.c(ansiDim, "容器 / OpenVZ 内无法开启 systemd，保持前台运行或交给宿主机守护进程托管即可。"))
+		}
 	}
 	fmt.Fprintln(t.out)
 	t.printFirewallReportTUI(res.fw)
@@ -926,9 +967,12 @@ func (t *tui) webModify(cfg config.Config) error {
 	fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "新访问地址:"), t.c(ansiCyan, res.urls[0]))
 	fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiDim, "登录密码:"), "保持不变")
 	if res.started {
-		fmt.Fprintf(t.out, "  %s\n", t.c(ansiGreen, "面板服务已重启。"))
+		fmt.Fprintf(t.out, "  %s\n", t.c(ansiGreen, "✓ 面板服务已通过 systemd 重启。"))
 	} else {
-		fmt.Fprintf(t.out, "  %s\n", t.c(ansiYellow, "未检测到 systemd，请重新前台启动面板使配置生效。"))
+		fmt.Fprintf(t.out, "  %s\n", t.c(ansiYellow, "未通过 systemd 启动，请按下方提示处理。"))
+		if hint := panelSystemdHint(cfg); hint != "" {
+			fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold+ansiYellow, "systemd 提示:"), t.c(ansiYellow, hint))
+		}
 	}
 	fmt.Fprintln(t.out)
 	t.printFirewallReportTUI(res.fw)
@@ -960,6 +1004,53 @@ func (t *tui) webDisable(cfg config.Config) error {
 	return nil
 }
 
+func (t *tui) webEnableSystemd(cfg config.Config) error {
+	if err := requireRoot(); err != nil {
+		t.printErr(err)
+		t.pause()
+		return nil
+	}
+	t.section("启用 / 修复 systemd 服务托管")
+	if !sysd.Available() {
+		reason := systemdUnavailableReason()
+		if reason == "" {
+			reason = "当前系统不支持 systemd"
+		}
+		t.printErr(errors.New("无法启用 systemd 托管：" + reason))
+		t.pause()
+		return nil
+	}
+	if !useSystemd() {
+		reason := systemdUnavailableReason()
+		if reason == "" {
+			reason = "当前会话禁用了 systemd 托管（请检查 TOOLBOX_CONFIG 环境变量）"
+		}
+		t.printErr(errors.New("无法启用 systemd 托管：" + reason))
+		t.pause()
+		return nil
+	}
+	if panelListening(cfg) && !(sysd.WriterExists() && sysd.StatusText() == "运行中") {
+		t.printErr(errors.New("面板端口正在被手动 / 前台进程占用，请先停止它（前台按 Ctrl+C；后台可执行 pkill -f 'toolbox serve'）后再启用 systemd 托管"))
+		t.pause()
+		return nil
+	}
+	fmt.Fprintf(t.out, "  %s\n\n", t.c(ansiDim, "将写入 /etc/systemd/system/toolbox.service，设置开机自启并启动面板。"))
+	res, err := enablePanel(t.cfgPath, cfg, cfg.Panel.Port, cfg.Panel.Listen, "", cfg.Panel.TLSCert, cfg.Panel.TLSKey)
+	if err != nil {
+		t.printErr(err)
+		t.pause()
+		return nil
+	}
+	fmt.Fprintln(t.out)
+	fmt.Fprintf(t.out, "  %s\n\n", t.c(ansiGreen+ansiBold, "✓ systemd 服务已写入并启动"))
+	fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "访问地址:"), t.c(ansiCyan, res.urls[0]))
+	fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "服务状态:"), t.c(ansiGreen, "systemd "+sysd.StatusText()))
+	fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "开机自启:"), t.c(ansiGreen, "已启用"))
+	t.printFirewallReportTUI(res.fw)
+	t.pause()
+	return nil
+}
+
 func (t *tui) webServeForeground(cfg config.Config) error {
 	if !cfg.Panel.Enabled {
 		t.printErr(errors.New("面板当前为关闭状态，请先初始化并开启"))
@@ -987,17 +1078,29 @@ func (t *tui) confirm(question, def string) (bool, error) {
 
 func (t *tui) printFirewallReportTUI(fw firewall.Report) {
 	state := "未放行"
+	stateCode := ansiRed
 	if fw.AllowsPort {
 		state = "已放行 / 无拦截"
+		stateCode = ansiGreen
 	}
-	fmt.Fprintf(t.out, "  %s %s（%s），TCP %d %s\n", t.c(ansiBold, "端口放行:"), fw.Backend, activeText(fw.BackendActive), fw.Port, state)
-	fmt.Fprintf(t.out, "  %s %s ｜ %s %s\n", t.c(ansiDim, "服务器面板:"), panelText(fw.Panel), t.c(ansiDim, "云厂商:"), fw.Provider)
+	activeCode := ansiYellow
+	if fw.BackendActive {
+		activeCode = ansiGreen
+	}
+	fmt.Fprintf(t.out, "  %s %s（%s），TCP %s %s\n", t.c(ansiBold+ansiBlue, "端口放行:"), t.c(ansiCyan, fw.Backend), t.c(activeCode, activeText(fw.BackendActive)), t.c(ansiBold+ansiYellow, fmt.Sprint(fw.Port)), t.c(ansiBold+stateCode, state))
+	fmt.Fprintf(t.out, "  %s %s ｜ %s %s\n", t.c(ansiBold+ansiBlue, "服务器面板:"), t.c(ansiPurple, panelText(fw.Panel)), t.c(ansiBold+ansiBlue, "云厂商:"), t.c(ansiMagenta, fw.Provider))
 	if fw.AutoMessage != "" {
-		fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "自动放行:"), fw.AutoMessage)
+		code := ansiYellow
+		if strings.Contains(fw.AutoMessage, "成功") || strings.Contains(fw.AutoMessage, "已放行") || strings.Contains(fw.AutoMessage, "无需") || strings.Contains(fw.AutoMessage, "已允许") {
+			code = ansiGreen
+		} else if strings.Contains(fw.AutoMessage, "失败") || strings.Contains(fw.AutoMessage, "未") {
+			code = ansiRed
+		}
+		fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold+ansiBlue, "自动放行:"), t.c(code, fw.AutoMessage))
 	}
-	fmt.Fprintf(t.out, "  %s\n", t.c(ansiBold, "放行位置指引:"))
+	fmt.Fprintf(t.out, "  %s\n", t.c(ansiBold+ansiCyan, "放行位置指引:"))
 	for _, s := range fw.Steps {
-		fmt.Fprintf(t.out, "    - %s\n", s)
+		fmt.Fprintf(t.out, "    %s %s\n", t.c(ansiBlue, "•"), t.c(ansiWhite, s))
 	}
 }
 
@@ -1305,7 +1408,11 @@ func (t *tui) servicesMenu() error {
 		t.drawHeader()
 		t.section("服务管理（systemd）")
 		if !ops.SystemdAvailable() {
-			t.printErr(errors.New("未检测到 systemd（当前环境可能使用了其它 init 或处于容器内）"))
+			reason := systemdUnavailableReason()
+			if reason == "" {
+				reason = "当前环境可能使用了其它 init 或处于容器内"
+			}
+			t.printErr(errors.New("未检测到 systemd：" + reason))
 			t.pause()
 			return nil
 		}
@@ -1536,16 +1643,17 @@ func (t *tui) updateMenu() error {
 		t.drawHeader()
 		t.section("检查更新与自动更新")
 		st := update.AutoUpdateStatus()
-		autoTag := "未开启"
+		autoTag := t.c(ansiYellow, "未开启")
 		if st.Enabled {
-			autoTag = "已开启"
 			if st.TimerActive {
-				autoTag += " · 运行中"
+				autoTag = t.c(ansiBold+ansiGreen, "已开启 · 运行中")
+			} else {
+				autoTag = t.c(ansiOrange, "已开启 · 未激活")
 			}
 		}
-		fmt.Fprintf(t.out, "  当前版本: %s\n\n", version)
+		fmt.Fprintf(t.out, "  %s %s\n\n", t.c(ansiBold+ansiBlue, "当前版本:"), t.c(ansiBold+ansiCyan, version))
 		t.item("1", "检查更新（有新版本时可立即更新）", "")
-		t.item("2", "自动更新（每天检查）", t.c(ansiDim, autoTag))
+		t.item("2", "自动更新（每天检查）", autoTag)
 		t.item("0", "返回主菜单", "")
 		fmt.Fprintln(t.out)
 		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-2]"), "", "")
@@ -1557,16 +1665,20 @@ func (t *tui) updateMenu() error {
 			return nil
 		case "1":
 			fmt.Fprintln(t.out)
-			fmt.Fprintf(t.out, "  %s\n", t.c(ansiDim, "正在检查 GitHub Release，请稍候..."))
+			fmt.Fprintf(t.out, "  %s\n", t.c(ansiBlue, "ℹ 正在检查 GitHub Release，请稍候..."))
 			chk, err := update.Check(version)
 			if err != nil {
 				t.printErr(err)
 				t.pause()
 				continue
 			}
-			fmt.Fprintf(t.out, "\n  当前版本: %s\n  最新版本: %s\n", chk.Current, chk.Latest)
+			latestCode := ansiBold + ansiGreen
+			if chk.HasUpdate {
+				latestCode = ansiBold + ansiOrange
+			}
+			fmt.Fprintf(t.out, "\n  %s %s\n  %s %s\n", t.c(ansiBold+ansiBlue, "当前版本:"), t.c(ansiBold+ansiCyan, chk.Current), t.c(ansiBold+ansiBlue, "最新版本:"), t.c(latestCode, chk.Latest))
 			if version == "dev" {
-				fmt.Fprintln(t.out, "  当前是开发版本（dev），不执行自动更新；正式安装版可用本功能升级。")
+				fmt.Fprintf(t.out, "\n  %s\n", t.c(ansiBold+ansiPurple, "当前是开发版本（dev），不执行自动更新；正式安装版可用本功能升级。"))
 				t.pause()
 				continue
 			}
@@ -1575,8 +1687,17 @@ func (t *tui) updateMenu() error {
 				t.pause()
 				continue
 			}
-			fmt.Fprintf(t.out, "  更新说明: %s\n", strings.TrimSpace(chk.Notes))
-			fmt.Fprintf(t.out, "  Release 页面: %s\n\n", chk.ReleaseURL)
+			fmt.Fprintf(t.out, "\n  %s\n", t.c(ansiBold+ansiOrange, "❯ 发现新版本 "+chk.Latest))
+			fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold+ansiBlue, "发布日期:"), t.c(ansiGray, chk.PublishedAt))
+			fmt.Fprintf(t.out, "\n  %s\n", t.c(ansiBold+ansiCyan, "更新说明:"))
+			notes := strings.TrimSpace(chk.Notes)
+			if notes == "" {
+				notes = "（无更新说明）"
+			}
+			for _, line := range strings.Split(notes, "\n") {
+				fmt.Fprintf(t.out, "    %s\n", t.c(ansiWhite, line))
+			}
+			fmt.Fprintf(t.out, "\n  %s %s\n\n", t.c(ansiBold+ansiBlue, "Release 页面:"), t.c(ansiBlue+ansiUnder, chk.ReleaseURL))
 			ok, err := t.confirm(fmt.Sprintf("是否立即更新到 %s？[y/N]", chk.Latest), "Y")
 			if err != nil {
 				return err
@@ -1589,7 +1710,7 @@ func (t *tui) updateMenu() error {
 				t.pause()
 				continue
 			}
-			fmt.Fprintf(t.out, "\n  %s\n", t.c(ansiDim, "正在下载并更新，请稍候..."))
+			fmt.Fprintf(t.out, "\n  %s\n", t.c(ansiBlue, "ℹ 正在下载并更新，请稍候..."))
 			res, err := update.Apply(version, false)
 			if err != nil {
 				t.printErr(err)
@@ -1597,14 +1718,23 @@ func (t *tui) updateMenu() error {
 				continue
 			}
 			t.printOK(fmt.Sprintf("更新完成: %s -> %s", res.From, res.To))
-			fmt.Fprintf(t.out, "  可执行文件: %s\n  旧版本备份: %s\n", res.Binary, res.Backup)
+			fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold+ansiBlue, "可执行文件:"), t.c(ansiCyan, res.Binary))
+			fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold+ansiBlue, "旧版本备份:"), t.c(ansiGray, res.Backup))
 			if res.RestartNote != "" {
-				fmt.Fprintf(t.out, "  %s\n", res.RestartNote)
+				noteCode := ansiDim
+				if strings.Contains(res.RestartNote, "失败") || strings.Contains(res.RestartNote, "未") || strings.Contains(res.RestartNote, "请") {
+					noteCode = ansiYellow
+				}
+				fmt.Fprintf(t.out, "  %s\n", t.c(noteCode, res.RestartNote))
 			}
 			t.pause()
 		case "2":
 			if st.Enabled {
-				fmt.Fprintf(t.out, "\n  %s\n\n", st.Message)
+				msgCode := ansiGreen
+				if !st.TimerActive {
+					msgCode = ansiOrange
+				}
+				fmt.Fprintf(t.out, "\n  %s %s\n\n", t.c(ansiBold+msgCode, "状态:"), t.c(msgCode, st.Message))
 				ok, err := t.confirm("确认关闭自动更新？[y/N]", "N")
 				if err != nil {
 					return err
@@ -1626,11 +1756,13 @@ func (t *tui) updateMenu() error {
 				continue
 			}
 			if !st.Supported {
-				fmt.Fprintf(t.out, "\n  %s\n", t.c(ansiYellow, st.Message))
+				fmt.Fprintf(t.out, "\n  %s %s\n", t.c(ansiBold+ansiRed, "✗ 无法开启自动更新:"), t.c(ansiRed, st.Message))
+				fmt.Fprintf(t.out, "  %s\n", t.c(ansiYellow, "自动更新依赖 systemd timer；容器 / OpenVZ 等无 systemd 环境无法使用。"))
 				t.pause()
 				continue
 			}
-			fmt.Fprintf(t.out, "\n  开启后由 systemd timer 每天执行一次 `toolbox update --auto`，发现新版本会自动下载、校验并替换，然后重启 toolbox 服务。\n")
+			fmt.Fprintf(t.out, "\n  %s\n", t.c(ansiWhite, "开启后由 ")+t.c(ansiBold+ansiPurple, "systemd timer")+t.c(ansiWhite, " 每天执行一次 ")+t.c(ansiBold+ansiCyan, "toolbox update --auto")+t.c(ansiWhite, "，发现新版本会自动下载、校验并替换，然后重启 toolbox 服务。"))
+			fmt.Fprintf(t.out, "  %s\n", t.c(ansiGray, "定时器文件: "+st.TimerPath))
 			ok, err := t.confirm("确认开启自动更新？[y/N]", "Y")
 			if err != nil {
 				return err
@@ -1656,7 +1788,12 @@ func (t *tui) updateMenu() error {
 				t.printErr(err)
 			} else {
 				t.printOK("自动更新已开启")
-				fmt.Fprintf(t.out, "  %s\n", update.AutoUpdateStatus().Message)
+				msg := update.AutoUpdateStatus().Message
+				msgCode := ansiGreen
+				if !update.AutoUpdateStatus().TimerActive {
+					msgCode = ansiYellow
+				}
+				fmt.Fprintf(t.out, "  %s\n", t.c(msgCode, msg))
 			}
 			t.pause()
 		default:

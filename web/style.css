@@ -1791,3 +1791,348 @@ th.num {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- 系统更新页配色 ---------- */
+
+#update-current {
+  background: linear-gradient(135deg, #eef2ff, #dbeafe);
+  color: #3730a3;
+  box-shadow: inset 0 0 0 1px #c7d2fe;
+}
+
+.card-tag.tag-ok {
+  background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+  color: #047857;
+  box-shadow: inset 0 0 0 1px #6ee7b7;
+}
+
+.card-tag.tag-warn {
+  background: linear-gradient(135deg, #fff7ed, #ffedd5);
+  color: #c2410c;
+  box-shadow: inset 0 0 0 1px #fdba74;
+}
+
+.card-tag.tag-off {
+  background: linear-gradient(135deg, #f8fafc, #eef2ff);
+  color: #475569;
+  box-shadow: inset 0 0 0 1px #cbd5e1;
+}
+
+.card-tag.tag-fail {
+  background: linear-gradient(135deg, #fef2f2, #fee2e2);
+  color: #b91c1c;
+  box-shadow: inset 0 0 0 1px #fca5a5;
+}
+
+.update-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 15px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+
+.update-banner-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.update-banner-icon .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.update-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.update-banner-text strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.update-banner-text span {
+  font-size: 12.5px;
+  line-height: 1.5;
+  opacity: 0.86;
+}
+
+.update-banner.tone-ok {
+  background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.update-banner.tone-ok .update-banner-icon {
+  background: #a7f3d0;
+  color: #047857;
+}
+
+.update-banner.tone-new {
+  background: linear-gradient(135deg, #fff7ed 0%, #fef3c7 100%);
+  border-color: #fdba74;
+  color: #9a3412;
+}
+
+.update-banner.tone-new .update-banner-icon {
+  background: #fed7aa;
+  color: #c2410c;
+}
+
+.update-banner.tone-dev {
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
+  border-color: #c4b5fd;
+  color: #5b21b6;
+}
+
+.update-banner.tone-dev .update-banner-icon {
+  background: #ddd6fe;
+  color: #6d28d9;
+}
+
+.update-banner.tone-warn {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.update-banner.tone-warn .update-banner-icon {
+  background: #fde68a;
+  color: #b45309;
+}
+
+.update-banner.tone-fail {
+  background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.update-banner.tone-fail .update-banner-icon {
+  background: #fecaca;
+  color: #b91c1c;
+}
+
+.update-banner.tone-off {
+  background: linear-gradient(135deg, #eff6ff 0%, #eef2ff 100%);
+  border-color: #bfdbfe;
+  color: #1e40af;
+}
+
+.update-banner.tone-off .update-banner-icon {
+  background: #dbeafe;
+  color: #2563eb;
+}
+
+.version-compare {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.version-pill {
+  display: flex;
+  flex: 1 1 130px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 120px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.version-pill-caption {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.version-pill-value {
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.version-pill.is-current {
+  background: linear-gradient(135deg, #eff6ff, #eef2ff);
+  border-color: #bfd3ff;
+}
+
+.version-pill.is-current .version-pill-value {
+  color: #1d4ed8;
+}
+
+.version-pill.is-available {
+  background: linear-gradient(135deg, #fff7ed, #ffedd5);
+  border-color: #fdba74;
+}
+
+.version-pill.is-available .version-pill-value {
+  color: #c2410c;
+}
+
+.version-pill.is-latest,
+.version-pill.is-new {
+  background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+  border-color: #6ee7b7;
+}
+
+.version-pill.is-latest .version-pill-value,
+.version-pill.is-new .version-pill-value {
+  color: #047857;
+}
+
+.version-pill.is-old {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.version-pill.is-old .version-pill-value {
+  color: #475569;
+}
+
+.version-pill.is-dev {
+  background: linear-gradient(135deg, #f5f3ff, #ede9fe);
+  border-color: #c4b5fd;
+}
+
+.version-pill.is-dev .version-pill-value {
+  color: #6d28d9;
+}
+
+.version-arrow {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  color: #64748b;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.update-notes {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid #ddd6fe;
+  border-left: 4px solid #8b5cf6;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #faf5ff, #f5f3ff);
+}
+
+.update-notes h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  color: #6d28d9;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.update-notes h4 .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.update-notes .log-pre {
+  margin: 0;
+  max-height: 180px;
+  border-color: #e9d5ff;
+  background: rgba(255, 255, 255, 0.72);
+  color: #3b2a63;
+}
+
+.update-link {
+  margin: 12px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.update-link a {
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.update-link a:hover {
+  text-decoration: underline;
+}
+
+.auto-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.auto-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fbfdff;
+}
+
+.auto-fact span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.auto-fact strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.auto-fact code {
+  color: #475569;
+  font-family: var(--mono);
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.auto-fact-wide {
+  grid-column: 1 / -1;
+}
+
+.state-ok {
+  color: #047857;
+}
+
+.state-warn {
+  color: #b45309;
+}
+
+.state-fail {
+  color: #b91c1c;
+}
+
+.state-info {
+  color: #1d4ed8;
+}
+
+.state-off {
+  color: #64748b;
+}
+
+@media (max-width: 640px) {
+  .version-arrow {
+    width: 100%;
+    height: 16px;
+    transform: rotate(90deg);
+  }
+}

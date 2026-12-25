@@ -214,6 +214,9 @@ fi
 if [ "__ENABLE__" = "1" ]; then
   echo "---- 开启 Web 管理面板（0.0.0.0:8848）----"
   /usr/local/bin/toolbox panel enable --listen 0.0.0.0 --port 8848 2>&1 || true
+elif [ -f /etc/toolbox/config.json ] && grep -Eq '"enabled"[[:space:]]*:[[:space:]]*true' /etc/toolbox/config.json; then
+  echo "---- 检测到已有面板配置，恢复 systemd 服务托管 ----"
+  /usr/local/bin/toolbox panel enable 2>&1 || true
 fi
 echo "---- 面板状态 ----"
 /usr/local/bin/toolbox panel status 2>&1 | head -n 14 || true
