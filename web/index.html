@@ -34,6 +34,10 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12 3c1.5 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5.3 1.3 1 2 2 2.5-.5-2.5.2-5.5 1-8Z"/></symbol>
+    <symbol id="i-tools" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2l-2.4 2.4-2.8-.2-.2-2.8 2.4-2.4Z"/><path d="m15 15 5 5"/></symbol>
+    <symbol id="i-update" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+    <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7M9 8h3"/></symbol>
   </svg>
 
   <main id="login-view" class="login-layout" hidden>
@@ -75,9 +79,13 @@
       <nav class="nav" aria-label="主导航">
         <a href="#/overview" data-route="overview" class="nav-item"><svg class="icon"><use href="#i-grid"/></svg><span>概览</span></a>
         <a href="#/system" data-route="system" class="nav-item"><svg class="icon"><use href="#i-server"/></svg><span>系统信息</span></a>
+        <a href="#/checkup" data-route="checkup" class="nav-item"><svg class="icon"><use href="#i-shield"/></svg><span>系统巡检</span></a>
+        <a href="#/firewall" data-route="firewall" class="nav-item"><svg class="icon"><use href="#i-fire"/></svg><span>防火墙放行</span></a>
         <a href="#/network" data-route="network" class="nav-item"><svg class="icon"><use href="#i-net"/></svg><span>网络诊断</span></a>
         <a href="#/ports" data-route="ports" class="nav-item"><svg class="icon"><use href="#i-ports"/></svg><span>监听端口</span></a>
         <a href="#/processes" data-route="processes" class="nav-item"><svg class="icon"><use href="#i-procs"/></svg><span>进程管理</span></a>
+        <a href="#/tools" data-route="tools" class="nav-item"><svg class="icon"><use href="#i-tools"/></svg><span>运维工具</span></a>
+        <a href="#/update" data-route="update" class="nav-item"><svg class="icon"><use href="#i-update"/></svg><span>系统更新</span></a>
       </nav>
       <div class="sidebar-foot">
         <div class="server-chip">
@@ -300,9 +308,245 @@
             </div>
           </article>
         </section>
+
+        <!-- 系统巡检 -->
+        <section class="view" data-view="checkup" aria-labelledby="h-checkup" hidden>
+          <h2 id="h-checkup" class="sr-only">系统巡检与评分</h2>
+          <div id="checkup-root" aria-live="polite">
+            <div class="card"><div class="result-loading"><span class="spinner" aria-hidden="true"></span>正在巡检系统…</div></div>
+          </div>
+        </section>
+
+        <!-- 防火墙与端口放行 -->
+        <section class="view" data-view="firewall" aria-labelledby="h-firewall" hidden>
+          <h2 id="h-firewall" class="sr-only">防火墙与端口放行</h2>
+          <article class="card tool-card">
+            <header class="card-head">
+              <div>
+                <h3>端口放行检测</h3>
+                <p class="muted card-desc">检测本机防火墙、服务器面板和云厂商，自动尝试放行本机端口，并告诉你在哪里继续放行</p>
+              </div>
+            </header>
+            <form id="firewall-form" class="tool-form">
+              <div class="field field-narrow">
+                <label for="firewall-port">TCP 端口</label>
+                <input id="firewall-port" name="port" type="number" min="1" max="65535" inputmode="numeric" placeholder="默认面板端口" required>
+              </div>
+              <button type="submit" class="btn btn-primary">检测</button>
+            </form>
+            <div id="firewall-result" class="result" aria-live="polite">
+              <div class="result-loading"><span class="spinner" aria-hidden="true"></span>正在检测防火墙与服务器环境…</div>
+            </div>
+          </article>
+        </section>
+
+        <!-- 运维工具 -->
+        <section class="view" data-view="tools" aria-labelledby="h-tools" hidden>
+          <h2 id="h-tools" class="sr-only">运维工具</h2>
+          <div class="tabbar" role="tablist" aria-label="运维工具分类">
+            <button type="button" class="tab-btn" role="tab" id="tab-disk" aria-controls="panel-disk" aria-selected="true" data-tab="disk">磁盘与大文件</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-services" aria-controls="panel-services" aria-selected="false" tabindex="-1" data-tab="services">服务管理</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-logs" aria-controls="panel-logs" aria-selected="false" tabindex="-1" data-tab="logs">系统日志</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-speed" aria-controls="panel-speed" aria-selected="false" tabindex="-1" data-tab="speed">网络测速</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-sshaudit" aria-controls="panel-sshaudit" aria-selected="false" tabindex="-1" data-tab="sshaudit">SSH 审计</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-siteenv" aria-controls="panel-siteenv" aria-selected="false" tabindex="-1" data-tab="siteenv">建站环境</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-init" aria-controls="panel-init" aria-selected="false" tabindex="-1" data-tab="init">系统初始化</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-packages" aria-controls="panel-packages" aria-selected="false" tabindex="-1" data-tab="packages">软件更新</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-backups" aria-controls="panel-backups" aria-selected="false" tabindex="-1" data-tab="backups">备份恢复</button>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-disk" aria-labelledby="tab-disk" data-panel="disk">
+            <div class="grid-2">
+              <article class="card tool-card">
+                <header class="card-head"><h3>目录磁盘占用</h3><span class="card-tag">du</span></header>
+                <form id="disk-form" class="tool-form">
+                  <div class="field field-grow">
+                    <label for="disk-path">目录</label>
+                    <input id="disk-path" name="path" type="text" value="/" autocomplete="off" spellcheck="false" autocapitalize="none">
+                  </div>
+                  <div class="field field-count">
+                    <label for="disk-top">显示条数</label>
+                    <input id="disk-top" type="number" min="1" max="100" value="20">
+                  </div>
+                  <button type="submit" class="btn btn-primary">分析</button>
+                </form>
+                <div id="disk-result" class="result" aria-live="polite"></div>
+              </article>
+              <article class="card tool-card">
+                <header class="card-head"><h3>大文件查找</h3><span class="card-tag">find</span></header>
+                <form id="large-form" class="tool-form">
+                  <div class="field field-grow">
+                    <label for="large-path">目录</label>
+                    <input id="large-path" name="path" type="text" value="/" autocomplete="off" spellcheck="false" autocapitalize="none">
+                  </div>
+                  <div class="field field-count">
+                    <label for="large-min">最小 MB</label>
+                    <input id="large-min" type="number" min="0" value="50">
+                  </div>
+                  <button type="submit" class="btn btn-primary">扫描</button>
+                </form>
+                <div id="large-result" class="result" aria-live="polite"></div>
+              </article>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-services" aria-labelledby="tab-services" data-panel="services" hidden>
+            <article class="card">
+              <header class="card-head card-head-wrap">
+                <div>
+                  <h3>systemd 服务管理</h3>
+                  <p class="muted card-desc" id="services-summary">切换到本页时加载服务列表</p>
+                </div>
+              </header>
+              <form id="service-form" class="tool-form">
+                <div class="field field-grow">
+                  <label for="service-name">服务名</label>
+                  <input id="service-name" name="name" type="text" placeholder="nginx 或 nginx.service" autocomplete="off" spellcheck="false" autocapitalize="none" required>
+                </div>
+                <div class="field field-narrow">
+                  <label for="service-action">操作</label>
+                  <select id="service-action" name="action">
+                    <option value="restart">重启</option>
+                    <option value="start">启动</option>
+                    <option value="stop">停止</option>
+                    <option value="reload">重载</option>
+                    <option value="enable">开机自启</option>
+                    <option value="disable">取消自启</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn btn-primary">执行</button>
+              </form>
+              <div id="services-result" class="result" aria-live="polite"></div>
+              <div class="table-wrap" role="region" aria-label="systemd 服务列表" tabindex="0">
+                <table>
+                  <thead><tr><th scope="col">服务</th><th scope="col">状态</th><th scope="col">子状态</th><th scope="col">描述</th></tr></thead>
+                  <tbody id="services-body"><tr><td colspan="4" class="empty-row">切换到本页时加载…</td></tr></tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-logs" aria-labelledby="tab-logs" data-panel="logs" hidden>
+            <article class="card">
+              <header class="card-head card-head-wrap">
+                <div>
+                  <h3>系统错误日志</h3>
+                  <p class="muted card-desc" id="logs-source">优先读取 journalctl -p err，其次 /var/log/syslog</p>
+                </div>
+                <form id="logs-form" class="tool-form compact-form">
+                  <div class="field field-narrow">
+                    <label for="logs-lines">显示行数</label>
+                    <select id="logs-lines"><option value="50">50</option><option value="80" selected>80</option><option value="150">150</option><option value="300">300</option></select>
+                  </div>
+                  <button type="submit" class="btn btn-outline">刷新</button>
+                </form>
+              </header>
+              <pre id="logs-content" class="log-pre" tabindex="0">切换到本页时加载…</pre>
+            </article>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-speed" aria-labelledby="tab-speed" data-panel="speed" hidden>
+            <article class="card tool-card">
+              <header class="card-head"><h3>网络测速</h3><span class="card-tag">下行带宽</span></header>
+              <p class="muted card-desc">通过公开测速节点下载测试文件，估算服务器的下行带宽，最多约 45 秒</p>
+              <form id="speed-form" class="tool-form">
+                <div class="field field-narrow">
+                  <label for="speed-size">测试大小（MB）</label>
+                  <select id="speed-size"><option value="5">5</option><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option></select>
+                </div>
+                <button type="submit" class="btn btn-primary">开始测速</button>
+              </form>
+              <div id="speed-result" class="result" aria-live="polite"></div>
+            </article>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-sshaudit" aria-labelledby="tab-sshaudit" data-panel="sshaudit" hidden>
+            <div id="sshaudit-root" aria-live="polite">
+              <div class="card"><div class="result-loading"><span class="spinner" aria-hidden="true"></span>正在读取 SSH 配置…</div></div>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-siteenv" aria-labelledby="tab-siteenv" data-panel="siteenv" hidden>
+            <div id="siteenv-root" aria-live="polite">
+              <div class="card"><div class="result-loading"><span class="spinner" aria-hidden="true"></span>正在检测建站环境…</div></div>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-init" aria-labelledby="tab-init" data-panel="init" hidden>
+            <div id="init-root" aria-live="polite">
+              <div class="card"><div class="result-loading"><span class="spinner" aria-hidden="true"></span>正在读取系统初始化状态…</div></div>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-packages" aria-labelledby="tab-packages" data-panel="packages" hidden>
+            <div id="packages-root" aria-live="polite">
+              <div class="card"><div class="result-loading"><span class="spinner" aria-hidden="true"></span>正在检查可更新的软件包…</div></div>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-backups" aria-labelledby="tab-backups" data-panel="backups" hidden>
+            <article class="card">
+              <header class="card-head card-head-wrap">
+                <div>
+                  <h3>配置备份与恢复</h3>
+                  <p class="muted card-desc" id="backups-dir">读取备份列表中…</p>
+                </div>
+                <button type="button" class="btn btn-primary" id="backup-create-btn">创建备份</button>
+              </header>
+              <div id="backups-result" class="result" aria-live="polite"></div>
+              <div class="table-wrap" role="region" aria-label="备份列表" tabindex="0">
+                <table>
+                  <thead><tr><th scope="col">备份文件</th><th scope="col">大小</th><th scope="col">时间</th><th scope="col">操作</th></tr></thead>
+                  <tbody id="backups-body"><tr><td colspan="4" class="empty-row">切换到本页时加载…</td></tr></tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 系统更新 -->
+        <section class="view" data-view="update" aria-labelledby="h-update" hidden>
+          <h2 id="h-update" class="sr-only">系统更新</h2>
+          <div class="grid-2">
+            <article class="card">
+              <header class="card-head">
+                <h3>版本更新</h3>
+                <span class="card-tag" id="update-current">—</span>
+              </header>
+              <p class="muted card-desc">检查 GitHub Release，发现新版本可一键下载、校验 sha256 并替换当前程序</p>
+              <div id="update-result" class="result" aria-live="polite">
+                <div class="result-loading"><span class="spinner" aria-hidden="true"></span>正在检查更新…</div>
+              </div>
+              <div class="action-row">
+                <button type="button" class="btn btn-outline" id="update-check-btn">检查更新</button>
+                <button type="button" class="btn btn-primary" id="update-apply-btn" hidden>立即更新</button>
+              </div>
+            </article>
+            <article class="card">
+              <header class="card-head">
+                <h3>自动更新</h3>
+                <span class="card-tag" id="autoupdate-tag">—</span>
+              </header>
+              <p class="muted card-desc">通过 systemd timer 每天自动检查一次，发现新版本自动下载、替换并重启服务</p>
+              <div id="autoupdate-result" class="result" aria-live="polite"></div>
+              <div class="action-row">
+                <button type="button" class="btn btn-primary" id="autoupdate-btn">开启自动更新</button>
+              </div>
+            </article>
+          </div>
+        </section>
       </main>
     </div>
   </div>
+
+  <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-desc">
+    <h1 id="confirm-title">确认操作</h1>
+    <p id="confirm-desc"></p>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="cancel" class="btn btn-outline" id="confirm-cancel" autofocus>取消</button>
+      <button type="submit" value="confirm" class="btn btn-danger" id="confirm-ok">确认</button>
+    </form>
+  </dialog>
 
   <div id="toast-region" class="toast-region" popover="manual" role="region" aria-label="通知"></div>
   <div id="live" class="sr-only" aria-live="polite"></div>

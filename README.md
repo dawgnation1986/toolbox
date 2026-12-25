@@ -2,7 +2,7 @@
 
 > 云服务器工具箱：一条 `curl` 命令安装，Web 管理面板默认关闭，只能通过 SSH 开启。
 
-Miyuku Toolbox 是一个用 Go 编写的 Linux 服务器工具箱，单个约 6.3 MB 的静态二进制文件内嵌了交互式终端菜单与 Web 管理面板。安装后不监听任何端口；在 SSH 中执行 `sudo toolbox`（或 `sudo tb`）打开终端菜单，选择「Web 管理面板 → 初始化并开启 Web 面板」后，才会启动服务并在 `服务器IP:端口` 上提供管理面板。
+Miyuku Toolbox 是一个用 Go 编写的 Linux 服务器工具箱，单个约 7.5 MB 的静态二进制文件内嵌了 16 项交互式终端菜单与 Web 管理面板。安装后不监听任何端口；在 SSH 中执行 `sudo toolbox`（或 `sudo tb`）打开终端菜单，选择「15) Web 管理面板 → 1) 初始化并开启 Web 面板」后，才会启动服务并在 `服务器IP:端口` 上提供管理面板。初始化默认提供「一键默认配置开启」（0.0.0.0:8848、随机密码、自动放行端口），也可以自定义所有默认值已预填。
 
 界面采用**白色主色、蓝色点缀、扁平化设计**，没有外部 CDN、前端构建步骤或运行时依赖。
 
@@ -11,15 +11,23 @@ Miyuku Toolbox 是一个用 Go 编写的 Linux 服务器工具箱，单个约 6.
 ## 功能
 
 - **curl 一键安装**：自动识别 `x86_64` / `aarch64`，从 GitHub Releases 下载并校验 SHA-256，同时创建 `tb` 快捷命令。
-- **交互式终端菜单**：`sudo toolbox` 进入数字菜单，系统概览、网络诊断、监听端口、进程列表、Web 面板初始化/启停/改密/改端口全部可选，不需要记参数。
+- **交互式终端菜单（16 项）**：`sudo toolbox` 进入数字菜单：系统概览、系统巡检、系统初始化与优化、软件安装与管理、防火墙与端口放行、网络与诊断、监听端口与进程、磁盘与大文件、systemd 服务、日志、建站环境与面板检测、SSH 安全审计、备份与恢复、检查更新与自动更新、Web 管理面板、帮助。
 - **默认关闭的 Web 面板**：只能从 SSH 终端菜单初始化开启，网页端不提供开启/关闭入口；`panel enable / disable / password` 保留作脚本模式。
-- **概览**：CPU 使用率与负载、内存、根目录磁盘、运行时间、磁盘列表、一键安装命令。
-- **系统信息**：操作系统、内核、CPU 型号、内存与 Swap、DNS、磁盘、网络接口。
-- **网络诊断**：DNS 记录（A / AAAA / CNAME / MX / TXT / NS）、TCP 端口连通性、HTTP 状态与 SSL 证书有效期/颁发者/加密套件。
-- **监听端口**：读取 `/proc/net/tcp*`，列出 `tcp` / `tcp6` 监听端口及所属进程。
-- **进程管理**：250ms 采样，按 CPU 占用排序展示进程列表。
-- **CLI**：`sudo toolbox` 进入菜单；`sysinfo`、`ports`、`dns`、`tcp`、`http`、`panel` 也可单独执行并支持 `--json`。
-- **安全**：PBKDF2-SHA256（210,000 次迭代）密码哈希、12 小时内存会话、CSRF 校验、登录限流、CSP 与安全响应头。
+- **默认配置一键开启**：初始化时选「1) 一键默认配置开启」即可使用 `0.0.0.0:8848` + 随机密码并尝试自动放行端口；选「2) 自定义配置」时所有默认值已预填。
+- **防火墙 / 面板 / 云厂商检测**：识别 ufw、firewalld、nftables、iptables，能自动放行时直接执行并复检；检测宝塔 / aaPanel / 1Panel 及常见云厂商，分别给出本机防火墙、服务器面板、云安全组的放行位置与验证方法。
+- **系统巡检**：CPU、内存、Swap、磁盘、负载、失败服务检查，100 分制评分、等级与逐项问题列表。
+- **系统初始化与优化**：设置时区、开启 NTP、开启 BBR（写入 `/etc/sysctl.d/99-toolbox-bbr.conf`）、调整 `vm.swappiness`。
+- **软件安装与管理**：apt / dnf / yum 检查可更新包；CLI 支持 update / upgrade / install / remove / autoremove / clean；Web 端只读展示避免误操作。
+- **磁盘与大文件**：目录占用分析（子目录 TOP N 与占比）、按大小查找大文件。
+- **systemd 服务管理**：列表、启动、停止、重启、重载、启用 / 禁用开机自启。
+- **系统日志**：优先读取 `journalctl -p err`，否则回退 `/var/log/syslog` / `messages`。
+- **网络测速**：Cloudflare / OVH / CacheFly 多节点回退，单节点最多 20 秒，输出 Mbps 与 MB/s。
+- **SSH 安全审计**：解析 `sshd_config`（含 Include），检查 root 登录、密码登录、公钥登录、端口与 MaxAuthTries 并给出建议。
+- **建站环境与面板检测**：检测宝塔 / 1Panel，识别 Nginx、Apache、MySQL、PHP-FPM、Redis、PostgreSQL、Docker 等运行状态与站点目录。
+- **备份与恢复**：备份面板配置与 systemd 服务文件到 `/var/backups/toolbox`，支持列出与恢复（Web 端需确认框）。
+- **检查更新 + 自动更新**：检查 GitHub Release 新版本，一键下载、校验 SHA-256、替换二进制并尝试重启服务；可开启 systemd timer 每天自动更新；API 限流时自动回退解析 `releases/latest`。
+- **概览 / 系统信息 / 网络诊断 / 监听端口 / 进程管理**：保留 v1.1.0 的全部页面与 CLI 能力。
+- **安全**：PBKDF2-SHA256（210,000 次迭代）密码哈希、12 小时内存会话、CSRF 校验、登录限流、CSP 与安全响应头；Web 端不提供任意命令执行与文件管理器，破坏性操作使用原生 `<dialog>` 二次确认。
 - **双架构**：`linux/amd64` 与 `linux/arm64`。
 
 ## 快速开始
@@ -49,29 +57,29 @@ sudo toolbox
 进入菜单后选择：
 
 ```text
-5) Web 管理面板（初始化 / 开启 / 关闭）
+15) Web 管理面板（初始化 / 开启 / 关闭）
   → 1) 初始化并开启 Web 面板
+      → 1) 一键默认配置开启（0.0.0.0:8848 · 随机密码 · 自动放行端口）
+      → 2) 自定义配置（默认值已预填）
 ```
 
-按提示依次确认：
+- **一键默认配置**：监听 `0.0.0.0`、端口 `8848`、自动生成 16 位随机密码（只显示一次），并尝试自动放行本机防火墙端口，同时检测宝塔 / 1Panel 和云厂商给出放行指引。
+- **自定义配置**：按提示设置监听地址、端口、登录密码；想给宝塔 / Nginx 反代就填 `127.0.0.1`。
 
-- **监听地址**：直接回车监听 `0.0.0.0`；如果只通过宝塔 / Nginx 反代访问，填 `127.0.0.1`；
-- **面板端口**：直接回车使用默认 `8848`，也可以自定义；
-- **登录密码**：留空自动生成 16 位随机密码（只显示一次），或输入至少 8 位的自定义密码。
-
-完成后会写入 `/etc/toolbox/config.json`（权限 `0600`），在 systemd 环境下自动写入并启动 `toolbox.service`，并输出访问地址，例如 `http://服务器IP:8848/`。请在云厂商安全组和服务器防火墙放行对应 TCP 端口。
+完成后会写入 `/etc/toolbox/config.json`（权限 `0600`），在 systemd 环境下自动写入并启动 `toolbox.service`，并输出访问地址（例如 `http://服务器IP:8848/`）、端口放行摘要和放行步骤。云安全组一般仍需按提示手动放行 TCP 8848。
 
 之后查看状态、重置密码、修改端口 / 监听地址、关闭面板都可以在同一菜单里完成；没有 systemd 的环境可以选择「前台运行面板」，或执行 `sudo toolbox serve`。
 
 ### 3. 面板菜单与脚本模式
 
 ```text
-5) Web 管理面板
-  1) 查看访问地址与运行状态
-  2) 重置登录密码
-  3) 修改端口 / 监听地址
-  4) 关闭 Web 面板
-  5) 前台运行面板（调试 / 无 systemd 时）
+15) Web 管理面板
+  1) 初始化并开启 Web 面板（默认配置一键开启 / 自定义）
+  2) 查看访问地址与运行状态
+  3) 重置登录密码
+  4) 修改端口 / 监听地址
+  5) 关闭 Web 面板
+  6) 前台运行面板（调试 / 无 systemd 时）
 ```
 
 `panel enable / disable / password` 仍然保留，适合写自动化脚本，平时不用记：
@@ -126,6 +134,14 @@ Web 面板白色为主、蓝色为辅，卡片 + 细边框的扁平风格；响�
 | --- | --- |
 | ![登录](docs/screenshots/login.png) | ![系统信息](docs/screenshots/system.png) |
 
+| 系统巡检 | 防火墙放行 |
+| --- | --- |
+| ![系统巡检](docs/screenshots/checkup.png) | ![防火墙放行](docs/screenshots/firewall.png) |
+
+| 运维工具（磁盘与大文件） | 系统更新 |
+| --- | --- |
+| ![运维工具](docs/screenshots/tools-disk.png) | ![系统更新](docs/screenshots/update.png) |
+
 | 网络诊断 | 监听端口 |
 | --- | --- |
 | ![网络诊断](docs/screenshots/network.png) | ![监听端口](docs/screenshots/ports.png) |
@@ -144,7 +160,7 @@ Web 面板白色为主、蓝色为辅，卡片 + 细边框的扁平风格；响�
 - **登录限流**：同一 IP 1 分钟内累计失败 8 次后封禁 1 分钟；失败响应固定延迟 300ms。
 - **响应头**：CSP、`nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Permissions-Policy`、HTTPS 下自动加 HSTS。
 - **systemd**：`NoNewPrivileges=true`、`PrivateTmp=true`、`Restart=on-failure`。
-- **最小功能面**：只读系统信息，不提供文件管理、终端或任意命令执行。
+- **最小功能面**：不提供任意文件管理、终端或命令执行；Web 端只提供白名单化的运维动作（服务启停、防火墙放行、初始化、备份恢复、更新），破坏性操作使用原生 `<dialog>` 二次确认。自更新会校验 `checksums.txt` 的 SHA-256，替换前备份旧版本为 `toolbox.bak`。
 
 > 直接使用 `http://IP:端口` 时流量为明文。公网长期使用建议二选一：
 > 1. 脚本模式下 `--tls-cert` / `--tls-key` 指定证书启用 HTTPS，或菜单里初始化后由 Nginx 反代；
@@ -152,7 +168,7 @@ Web 面板白色为主、蓝色为辅，卡片 + 细边框的扁平风格；响�
 
 ### 宝塔 Nginx 反向代理示例
 
-面板先只监听本机：运行 `sudo toolbox` → `5) Web 管理面板` → `1) 初始化并开启 Web 面板`，监听地址填 `127.0.0.1`、端口填 `8848`；或者用脚本模式：
+面板先只监听本机：运行 `sudo toolbox` → `15) Web 管理面板` → `1) 初始化并开启 Web 面板` → `2) 自定义配置`，监听地址填 `127.0.0.1`、端口填 `8848`；或者用脚本模式：
 
 ```bash
 sudo toolbox panel enable --listen 127.0.0.1 --port 8848
@@ -181,6 +197,19 @@ toolbox ports [--json]                   监听端口
 toolbox dns <域名> [--type A] [--json]    DNS 查询
 toolbox tcp <主机> <端口> [--timeout 3]   TCP 连通性检测
 toolbox http <URL> [--json]               HTTP / SSL 检测
+toolbox checkup [--json]                  系统巡检评分
+toolbox firewall [--port 8848] [--allow] [--json]   防火墙 / 面板 / 云厂商检测与放行
+toolbox disk [--path /] [--top 20]        目录磁盘占用
+toolbox largefiles [--path /] [--min-mb 50] [--limit 20]  大文件查找
+toolbox services [list|start|stop|restart|reload|enable|disable] [服务名]
+toolbox logs [--lines 80]                 系统日志
+toolbox speed [--size 10]                 网络测速
+toolbox sshaudit [--json]                 SSH 安全审计
+toolbox siteenv [--json]                  建站环境与服务器面板检测
+toolbox packages [updates|update|upgrade|install|remove|autoremove|clean] [包名]
+toolbox backup [create|list|restore <文件>]   配置备份与恢复
+toolbox update [--check] [--force]         检查更新并自更新（--auto 供 timer 调用）
+toolbox autoupdate [status|on|off]         自动更新定时器
 toolbox panel                            Web 面板菜单
 toolbox panel <enable|disable|status|password>   脚本模式
 toolbox serve                             前台运行（systemd 调用）
@@ -196,10 +225,13 @@ toolbox version
 ├── internal/
 │   ├── auth/                    PBKDF2 密码哈希、随机密码
 │   ├── config/                  配置读写（/etc/toolbox/config.json）
+│   ├── firewall/                防火墙 / 面板 / 云厂商检测与自动放行
 │   ├── nettools/                DNS / TCP / HTTP+TLS 探测
+│   ├── ops/                     巡检、初始化、磁盘、服务、日志、测速、SSH 审计、建站环境、软件包、备份
 │   ├── server/                  HTTP 服务、会话、CSRF、API
 │   ├── sysd/                    systemd 单元写入与控制
-│   └── system/                  /proc 系统信息、端口、进程采集
+│   ├── system/                  /proc 系统信息、端口、进程采集
+│   └── update/                  检查更新、自更新、自动更新 systemd timer
 ├── web/                         内嵌前端（HTML / CSS / JS / SVG）
 ├── docs/                        官网落地页、截图、前端知识库评测
 ├── install.sh                   一键安装脚本
@@ -224,6 +256,16 @@ toolbox version
 | POST | `/api/tools/dns` | `{host,type}` |
 | POST | `/api/tools/tcp` | `{host,port,timeout_ms}` |
 | POST | `/api/tools/http` | `{url}`，返回状态码、响应头与 TLS 证书信息 |
+| POST | `/api/tools/speed` | `{size_mb}` 网络测速 |
+| GET | `/api/checkup` | 系统巡检评分 |
+| GET / POST | `/api/firewall` · `/api/firewall/open` | 防火墙检测 / 自动放行端口 |
+| GET | `/api/disk` · `/api/largefiles` | 目录占用 / 大文件查找 |
+| GET / POST | `/api/services` · `/api/services/action` | systemd 服务列表 / 启停等动作 |
+| GET | `/api/logs` · `/api/sshaudit` · `/api/siteenv` | 日志 / SSH 审计 / 建站环境 |
+| GET / POST | `/api/init/status` · `/api/init/action` | 初始化状态 / 时区 NTP BBR swappiness |
+| GET | `/api/packages` | 可更新软件包（只读） |
+| GET / POST | `/api/backups` · `/api/backups/restore` | 备份列表与创建 / 恢复 |
+| GET / POST | `/api/update` · `/api/update/apply` · `/api/autoupdate` | 检查更新 / 应用更新 / 自动更新开关 |
 
 ## 开发
 
@@ -232,8 +274,8 @@ toolbox version
 ```bash
 go test ./...
 go vet ./...
-go build -ldflags "-X main.version=1.1.0" -o dist/toolbox .
-./build.sh 1.1.0        # 生成 dist/toolbox_1.1.0_linux_{amd64,arm64}.tar.gz 与 checksums.txt
+go build -ldflags "-X main.version=1.2.0" -o dist/toolbox .
+./build.sh 1.2.0        # 生成 dist/toolbox_1.2.0_linux_{amd64,arm64}.tar.gz 与 checksums.txt
 ```
 
 本地不安装 systemd 服务调试面板：

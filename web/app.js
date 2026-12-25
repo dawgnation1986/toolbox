@@ -9,14 +9,23 @@ const state = {
   ports: [],
   processes: [],
   lastFocus: null,
+  checkup: null,
+  firewall: null,
+  toolsTab: 'disk',
+  services: [],
+  updateData: null,
 };
 
 const ROUTES = {
   overview: { title: '概览', sub: '服务器运行状态一览' },
   system: { title: '系统信息', sub: '硬件、磁盘与网络接口详情' },
-  network: { title: '网络诊断', sub: 'DNS、端口连通性与 HTTP / SSL 检测' },
+  checkup: { title: '系统巡检', sub: '自动评分并列出需要关注的问题' },
+  firewall: { title: '防火墙放行', sub: '自动放行本机端口，并定位面板与云厂商放行位置' },
+  network: { title: '网络诊断', sub: 'DNS、端口连通性、HTTP / SSL 与测速' },
   ports: { title: '监听端口', sub: '当前服务器监听中的 TCP 端口' },
   processes: { title: '进程管理', sub: '按 CPU 占用查看服务器进程' },
+  tools: { title: '运维工具', sub: '磁盘、服务、日志、SSH 审计、建站环境、初始化与备份' },
+  update: { title: '系统更新', sub: '检查 GitHub Release 并管理自动更新' },
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -326,8 +335,12 @@ function loadRoute(route) {
   switch (route) {
     case 'overview': loadOverview(); break;
     case 'system': loadSystem(); break;
+    case 'checkup': loadCheckup(); break;
+    case 'firewall': loadFirewall(); break;
     case 'ports': loadPorts(); break;
     case 'processes': loadProcesses(); break;
+    case 'tools': switchToolTab(state.toolsTab || 'disk'); break;
+    case 'update': loadUpdate(); break;
     case 'network': break;
     default: break;
   }
@@ -441,8 +454,12 @@ async function refreshCurrent() {
     switch (state.route) {
       case 'overview': await loadOverview(); break;
       case 'system': await loadSystem(); break;
+      case 'checkup': await loadCheckup(); break;
+      case 'firewall': await loadFirewall(); break;
       case 'ports': await loadPorts(); break;
       case 'processes': await loadProcesses(); break;
+      case 'tools': switchToolTab(state.toolsTab || 'disk'); break;
+      case 'update': await loadUpdate(); break;
       case 'network': showToast('网络诊断请输入目标后手动执行', 'ok', 2400); break;
       default: break;
     }
@@ -809,6 +826,621 @@ async function onHTTPSubmit(event) {
   }
 }
 
+/* ---------- Checkup / Firewall / Ops / Update ---------- */
+
+function confirmDialog({ title, message, confirmLabel = '确认' }) {
+  const dialog = $('#confirm-dialog');
+  if (!dialog || typeof dialog.showModal !== 'function') {
+    return Promise.resolve(window.confirm(`${title}\n\n${message}`));
+  }
+  $('#confirm-title').textContent = title;
+  $('#confirm-desc').textContent = message;
+  $('#confirm-ok').textContent = confirmLabel;
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => {
+      const ok = dialog.returnValue === 'confirm';
+      dialog.returnValue = '';
+      resolve(ok);
+    }, { once: true });
+    dialog.showModal();
+  });
+}
+
+function issuesHtml(issues) {
+  if (!Array.isArray(issues) || !issues.length) return '<p class="muted">没有检查结果</p>';
+  const map = { ok: ['badge-ok', '正常'], info: ['', '提示'], warn: ['badge-warn', '警告'], error: ['badge-danger', '严重'] };
+  return `<ul class="issue-list">${issues.map((it) => {
+    const [cls, label] = map[it.level] || ['', it.level || '提示'];
+    return `<li class="issue-item"><span class="badge ${cls}">${esc(label)}</span><div><strong>${esc(it.title)}</strong><p class="muted">${esc(it.detail)}</p></div></li>`;
+  }).join('')}</ul>`;
+}
+
+async function loadCheckup() {
+  const root = $('#checkup-root');
+  if (!root) return;
+  if (!state.checkup) root.innerHTML = '<div class="card"><div class="result-loading"><span class="spinner" aria-hidden="true"></span>正在巡检系统…</div></div>';
+  try {
+    const d = await api('/api/checkup');
+    state.checkup = d;
+    renderCheckup(d);
+    setUpdated();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    root.innerHTML = `<div class="card">${errorHtml('巡检失败', ex.message)}</div>`;
+    showToast(ex.message, 'fail');
+  }
+}
+
+function renderCheckup(d) {
+  const root = $('#checkup-root');
+  if (!root) return;
+  const s = d.stats || {};
+  const scoreLevel = d.score >= 90 ? 'ok' : d.score >= 75 ? 'warn' : 'danger';
+  const mini = [
+    ['CPU 使用率', `${Number(s.cpu_percent || 0).toFixed(1)}%`, `${s.cores || 0} 核 · 负载 ${Number(s.load1 || 0).toFixed(2)}`],
+    ['内存使用率', `${Number(s.mem_percent || 0).toFixed(1)}%`, `Swap ${Number(s.swap_percent || 0).toFixed(1)}%`],
+    ['磁盘最高占用', `${Number(s.max_disk_percent || 0).toFixed(1)}%`, s.max_disk_mount || '—'],
+    ['监听端口', `${s.listening_ports || 0} 个`, 'TCP 监听'],
+    ['失败服务', `${s.failed_services || 0} 个`, 'systemd failed'],
+    ['运行时间', fmtDuration(s.uptime_seconds), d.hostname || ''],
+  ];
+  root.innerHTML = `
+    <article class="card checkup-hero">
+      <div class="checkup-score" data-level="${scoreLevel}"><strong>${esc(d.score)}</strong><span>分 · ${esc(d.grade)}</span></div>
+      <div>
+        <h3>${esc(d.summary)}</h3>
+        <p class="muted">${esc(d.os)} · 内核 ${esc(d.kernel)} · 巡检时间 ${esc(d.time)}</p>
+      </div>
+    </article>
+    <div class="mini-grid">${mini.map(([label, value, sub]) => `
+      <div class="mini-stat"><span class="muted">${esc(label)}</span><strong>${esc(value)}</strong><small class="muted">${esc(sub)}</small></div>`).join('')}
+    </div>
+    <article class="card">
+      <header class="card-head"><h3>检查结果</h3><span class="card-tag">${(d.issues || []).length} 项</span></header>
+      ${issuesHtml(d.issues)}
+    </article>`;
+}
+
+async function loadFirewall(port) {
+  const host = $('#firewall-result');
+  if (!host) return;
+  host.innerHTML = loadingHtml('正在检测防火墙与服务器环境…');
+  try {
+    const url = port ? `/api/firewall?port=${encodeURIComponent(port)}` : '/api/firewall';
+    const d = await api(url);
+    state.firewall = d;
+    const input = $('#firewall-port');
+    if (input && (port || !input.value)) input.value = d.port;
+    renderFirewall(d);
+    setUpdated();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    host.innerHTML = errorHtml('检测失败', ex.message);
+    showToast(ex.message, 'fail');
+  }
+}
+
+function renderFirewall(d) {
+  const host = $('#firewall-result');
+  if (!host) return;
+  host.innerHTML = `
+    <div class="fw-grid">
+      <div class="fw-item"><span class="muted">本机防火墙</span><strong>${esc(d.backend)}</strong><span class="badge ${d.backend_active ? 'badge-ok' : ''}">${d.backend_active ? '已启用' : '未启用'}</span></div>
+      <div class="fw-item"><span class="muted">TCP ${esc(d.port)} 端口状态</span><strong>${d.allows_port ? '已放行 / 无拦截' : '本机未放行'}</strong><span class="badge ${d.allows_port ? 'badge-ok' : 'badge-warn'}">${d.allows_port ? '正常' : '需要放行'}</span></div>
+      <div class="fw-item"><span class="muted">服务器面板</span><strong>${esc(d.panel || '未检测到')}</strong><span class="badge">${d.panel_port ? `端口 ${esc(d.panel_port)}` : '—'}</span></div>
+      <div class="fw-item"><span class="muted">云厂商</span><strong>${esc(d.provider)}</strong><span class="badge">按下方指引操作</span></div>
+    </div>
+    <div class="result-banner ${d.allows_port ? 'ok' : 'warn'}"><svg class="icon" aria-hidden="true"><use href="#${d.allows_port ? 'i-check' : 'i-shield'}"/></svg>${esc(d.auto_message || '')}</div>
+    ${d.allows_port ? '' : '<div class="action-row"><button type="button" class="btn btn-primary" id="firewall-open-btn">自动尝试放行本机防火墙</button></div>'}
+    <h4>放行位置指引</h4>
+    <ol class="step-list">${(d.steps || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`;
+  const btn = $('#firewall-open-btn');
+  if (btn) btn.addEventListener('click', () => openFirewall(d.port, btn));
+}
+
+async function openFirewall(port, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const d = await api('/api/firewall/open', { method: 'POST', body: { port } });
+    state.firewall = d;
+    renderFirewall(d);
+    showToast(d.auto_allowed ? '已自动放行本机防火墙端口' : (d.allows_port ? '端口已处于放行状态' : '自动放行未成功，请按指引手动放行'), d.auto_allowed || d.allows_port ? 'ok' : 'warn', 5200);
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    if (btn) btn.disabled = false;
+    showToast(ex.message, 'fail');
+  }
+}
+
+const TOOL_LOADERS = {
+  services: loadServices,
+  logs: loadLogs,
+  sshaudit: loadSSHAudit,
+  siteenv: loadSiteEnv,
+  init: loadInit,
+  packages: loadPackages,
+  backups: loadBackups,
+};
+
+function switchToolTab(tab) {
+  const valid = $$('.tab-btn').some((b) => b.dataset.tab === tab);
+  if (!valid) tab = 'disk';
+  state.toolsTab = tab;
+  $$('.tab-btn').forEach((btn) => {
+    const selected = btn.dataset.tab === tab;
+    btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+    btn.tabIndex = selected ? 0 : -1;
+  });
+  $$('.tab-panel').forEach((panel) => { panel.hidden = panel.dataset.panel !== tab; });
+  const loader = TOOL_LOADERS[tab];
+  if (loader) loader();
+}
+
+async function onDiskSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (!form.checkValidity()) { form.reportValidity(); return; }
+  const path = $('#disk-path').value.trim() || '/';
+  const top = Math.min(100, Math.max(1, Number($('#disk-top').value) || 20));
+  const host = $('#disk-result');
+  host.innerHTML = loadingHtml('正在分析目录占用…');
+  try {
+    const d = await api(`/api/disk?path=${encodeURIComponent(path)}&top=${top}`);
+    const total = Number(d.total_bytes) || 0;
+    const rows = (d.entries || []).map((e) => {
+      const share = total > 0 ? Math.min(100, (Number(e.bytes) / total) * 100) : 0;
+      return `<tr><td><code>${esc(e.path)}</code></td><td>${esc(fmtBytes(e.bytes))}</td><td class="share-cell">${meter(share, true)}<span class="muted small">${share.toFixed(1)}%</span></td></tr>`;
+    }).join('');
+    host.innerHTML = `<p class="result-meta">目录 <strong>${esc(d.path)}</strong> 合计 <strong>${esc(fmtBytes(total))}</strong></p>
+      <div class="table-wrap" role="region" aria-label="目录占用结果" tabindex="0"><table><thead><tr><th scope="col">路径</th><th scope="col">大小</th><th scope="col">占比</th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="empty-row">没有子目录</td></tr>'}</tbody></table></div>`;
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    host.innerHTML = errorHtml('分析失败', ex.message);
+  }
+}
+
+async function onLargeSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (!form.checkValidity()) { form.reportValidity(); return; }
+  const path = $('#large-path').value.trim() || '/';
+  const min = Math.max(0, Number($('#large-min').value) || 0);
+  const host = $('#large-result');
+  host.innerHTML = loadingHtml('正在扫描大文件，目录较大时需要一些时间…');
+  try {
+    const d = await api(`/api/largefiles?path=${encodeURIComponent(path)}&min_mb=${encodeURIComponent(min)}&limit=20`);
+    const rows = (d.entries || []).map((e) => `<tr><td><code>${esc(e.path)}</code></td><td>${esc(fmtBytes(e.bytes))}</td></tr>`).join('');
+    host.innerHTML = `<p class="result-meta">目录 <strong>${esc(d.path)}</strong>，≥ ${esc(min)} MB 的文件</p>
+      <div class="table-wrap" role="region" aria-label="大文件结果" tabindex="0"><table><thead><tr><th scope="col">文件</th><th scope="col">大小</th></tr></thead><tbody>${rows || '<tr><td colspan="2" class="empty-row">没有找到符合条件的文件</td></tr>'}</tbody></table></div>${d.truncated ? '<p class="muted small">结果较多，仅显示最大的 20 个文件；可以把最小 MB 调大缩小范围。</p>' : ''}`;
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    host.innerHTML = errorHtml('扫描失败', ex.message);
+  }
+}
+
+async function loadServices() {
+  const body = $('#services-body');
+  const summary = $('#services-summary');
+  if (!body) return;
+  body.innerHTML = '<tr><td colspan="4" class="empty-row">正在读取服务列表…</td></tr>';
+  try {
+    const d = await api('/api/services');
+    if (!d.available) {
+      state.services = [];
+      body.innerHTML = `<tr><td colspan="4" class="empty-row">${esc(d.message || '未检测到 systemd')}</td></tr>`;
+      if (summary) summary.textContent = 'systemd 不可用';
+      return;
+    }
+    state.services = d.services || [];
+    if (summary) summary.textContent = `共 ${d.total || state.services.length} 个服务（失败 / 运行中优先）`;
+    renderServices();
+    setUpdated();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    body.innerHTML = `<tr><td colspan="4" class="empty-row">${esc(ex.message)}</td></tr>`;
+    if (summary) summary.textContent = '读取失败';
+  }
+}
+
+function renderServices() {
+  const body = $('#services-body');
+  if (!body) return;
+  if (!state.services.length) {
+    body.innerHTML = '<tr><td colspan="4" class="empty-row">没有服务数据</td></tr>';
+    return;
+  }
+  body.innerHTML = state.services.map((s) => {
+    const cls = s.active === 'active' ? 'badge-ok' : s.active === 'failed' ? 'badge-danger' : '';
+    return `<tr><td><code>${esc(s.name)}</code></td><td><span class="badge ${cls}">${esc(s.active)}</span></td><td>${esc(s.sub)}</td><td>${esc(s.description)}</td></tr>`;
+  }).join('');
+}
+
+async function onServiceSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (!form.checkValidity()) { form.reportValidity(); return; }
+  const name = $('#service-name').value.trim();
+  const action = $('#service-action').value;
+  const labels = { start: '启动', stop: '停止', restart: '重启', reload: '重载', enable: '设为开机自启', disable: '取消开机自启' };
+  if (['stop', 'restart', 'disable'].includes(action)) {
+    const ok = await confirmDialog({ title: '确认服务操作', message: `确定要对 ${name} 执行「${labels[action]}」吗？`, confirmLabel: labels[action] });
+    if (!ok) return;
+  }
+  const host = $('#services-result');
+  host.innerHTML = loadingHtml(`正在执行 ${labels[action]} ${name}…`);
+  try {
+    const d = await api('/api/services/action', { method: 'POST', body: { name, action } });
+    host.innerHTML = `<div class="result-banner ok">已执行：${esc(labels[action])} ${esc(name)}</div>${d.output ? `<pre class="log-pre small-pre">${esc(d.output)}</pre>` : ''}`;
+    showToast(`已执行 ${labels[action]} ${name}`, 'ok');
+    loadServices();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    host.innerHTML = errorHtml('执行失败', ex.message);
+  }
+}
+
+async function loadLogs() {
+  const host = $('#logs-content');
+  const source = $('#logs-source');
+  const select = $('#logs-lines');
+  if (!host) return;
+  const lines = select ? select.value : 80;
+  host.textContent = '正在读取日志…';
+  try {
+    const d = await api(`/api/logs?lines=${encodeURIComponent(lines)}`);
+    if (source) source.textContent = `日志来源：${d.source}${d.truncated ? '（内容过长，已截断）' : ''}`;
+    host.textContent = d.content || '（没有日志内容）';
+    setUpdated();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    host.textContent = ex.message;
+  }
+}
+
+async function onSpeedSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const btn = $('button[type="submit"]', form);
+  const host = $('#speed-result');
+  if (btn) btn.disabled = true;
+  host.innerHTML = loadingHtml('正在测速（每个测速节点最多 20 秒），请稍候…');
+  try {
+    const d = await api('/api/tools/speed', { method: 'POST', body: { size_mb: Number($('#speed-size').value) || 10 } });
+    if (!d.ok) {
+      host.innerHTML = errorHtml('测速失败', d.error || '未知错误');
+    } else {
+      host.innerHTML = `<div class="speed-result"><div class="speed-value">${Number(d.mbps).toFixed(1)} <small>Mbps</small></div>
+        <p class="muted">下载 ${esc(fmtBytes(d.bytes))}，耗时 ${(Number(d.duration_ms) / 1000).toFixed(2)} 秒，约 ${(Number(d.mbps) / 8).toFixed(1)} MB/s</p>
+        <p class="muted small">测速节点：${esc(d.url)}</p></div>`;
+    }
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    host.innerHTML = errorHtml('测速失败', ex.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function loadSSHAudit() {
+  const root = $('#sshaudit-root');
+  if (!root) return;
+  root.innerHTML = '<div class="card"><div class="result-loading"><span class="spinner" aria-hidden="true"></span>正在读取 SSH 配置…</div></div>';
+  try {
+    const d = await api('/api/sshaudit');
+    root.innerHTML = `<div class="grid-2">
+      <article class="card"><header class="card-head"><h3>SSH 配置</h3><span class="card-tag">${esc(d.config_path)}</span></header>
+        <dl class="info-list">
+          <dt>配置端口</dt><dd>${esc((d.ports || []).join(', '))}</dd>
+          <dt>监听端口</dt><dd>${esc((d.listen_ports || []).join(', ') || '未检测到 sshd 监听')}</dd>
+          <dt>PermitRootLogin</dt><dd>${esc(d.permit_root_login)}</dd>
+          <dt>PasswordAuthentication</dt><dd>${esc(d.password_authentication)}</dd>
+          <dt>PubkeyAuthentication</dt><dd>${esc(d.pubkey_authentication)}</dd>
+          <dt>MaxAuthTries</dt><dd>${esc(d.max_auth_tries)}</dd>
+        </dl></article>
+      <article class="card"><header class="card-head"><h3>检查结果</h3><span class="card-tag">${(d.issues || []).length} 项</span></header>${issuesHtml(d.issues)}</article>
+    </div>`;
+    setUpdated();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    root.innerHTML = `<div class="card">${errorHtml('读取失败', ex.message)}</div>`;
+  }
+}
+
+async function loadSiteEnv() {
+  const root = $('#siteenv-root');
+  if (!root) return;
+  root.innerHTML = '<div class="card"><div class="result-loading"><span class="spinner" aria-hidden="true"></span>正在检测建站环境…</div></div>';
+  try {
+    const d = await api('/api/siteenv');
+    const svc = (d.services || []).map((s) => `<tr><td><strong>${esc(s.name)}</strong></td><td><span class="badge ${s.running ? 'badge-ok' : 'badge-warn'}">${s.running ? '运行中' : '未运行'}</span></td><td>${esc((s.ports || []).join(', ') || '—')}</td><td>${esc(s.note || (s.processes || []).join(', ') || '—')}</td></tr>`).join('');
+    const dirs = (d.site_dirs || []).map((p) => `<li><code>${esc(p)}</code></li>`).join('');
+    root.innerHTML = `<div class="grid-2">
+      <article class="card"><header class="card-head"><h3>服务器环境</h3><span class="card-tag">${esc(d.panel || '未检测到面板')}</span></header>
+        <dl class="info-list">
+          <dt>服务器面板</dt><dd>${esc(d.panel || '未检测到')}</dd>
+          ${d.panel_port ? `<dt>面板端口</dt><dd>${esc(d.panel_port)}</dd>` : ''}
+          <dt>检测结论</dt><dd>${esc(d.summary)}</dd>
+        </dl>
+        <h4 class="sub-head">站点目录</h4>
+        ${dirs ? `<ul class="path-list">${dirs}</ul>` : '<p class="muted">未发现 /www/wwwroot 或 /var/www 下的站点目录</p>'}
+      </article>
+      <article class="card"><header class="card-head"><h3>建站服务</h3><span class="card-tag">${(d.services || []).length} 项</span></header>
+        <div class="table-wrap" role="region" aria-label="建站服务" tabindex="0"><table><thead><tr><th scope="col">服务</th><th scope="col">状态</th><th scope="col">端口</th><th scope="col">说明</th></tr></thead><tbody>${svc || '<tr><td colspan="4" class="empty-row">未检测到 Nginx / Apache / MySQL / PHP / Redis 等建站服务</td></tr>'}</tbody></table></div>
+      </article>
+    </div>`;
+    setUpdated();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    root.innerHTML = `<div class="card">${errorHtml('检测失败', ex.message)}</div>`;
+  }
+}
+
+async function loadInit() {
+  const root = $('#init-root');
+  if (!root) return;
+  root.innerHTML = '<div class="card"><div class="result-loading"><span class="spinner" aria-hidden="true"></span>正在读取系统初始化状态…</div></div>';
+  try {
+    const d = await api('/api/init/status');
+    renderInit(d);
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    root.innerHTML = `<div class="card">${errorHtml('读取失败', ex.message)}</div>`;
+  }
+}
+
+function renderInit(d) {
+  const root = $('#init-root');
+  if (!root) return;
+  root.innerHTML = `<div class="grid-2">
+    <article class="card">
+      <header class="card-head"><h3>基础初始化</h3><span class="card-tag">时区 / NTP</span></header>
+      <dl class="info-list">
+        <dt>当前时区</dt><dd>${esc(d.timezone || '未知')}</dd>
+        <dt>NTP 时间同步</dt><dd>${esc(d.ntp || '未知')}</dd>
+        <dt>拥塞控制</dt><dd>${esc(d.congestion || '未知')}</dd>
+        <dt>默认队列</dt><dd>${esc(d.qdisc || '未知')}</dd>
+        <dt>vm.swappiness</dt><dd>${esc(d.swappiness || '未知')}</dd>
+      </dl>
+      <form id="init-tz-form" class="tool-form">
+        <div class="field field-grow"><label for="init-tz">设置时区</label><input id="init-tz" type="text" value="Asia/Shanghai" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
+        <button type="submit" class="btn btn-primary">保存时区</button>
+      </form>
+      <div class="action-row"><button type="button" class="btn btn-outline" id="init-ntp-btn">开启 NTP 时间同步</button></div>
+    </article>
+    <article class="card">
+      <header class="card-head"><h3>网络与内存优化</h3><span class="card-tag">BBR / Swap</span></header>
+      <p class="muted card-desc">BBR：${d.bbr_enabled ? '已开启' : '未开启'}${d.bbr_config ? '（已写入 sysctl 配置）' : ''}</p>
+      <div class="action-row"><button type="button" class="btn ${d.bbr_enabled ? 'btn-outline' : 'btn-primary'}" id="init-bbr-btn" ${d.bbr_enabled ? 'disabled' : ''}>${d.bbr_enabled ? 'BBR 已开启' : '开启 BBR（FQ + BBR）'}</button></div>
+      <form id="init-swap-form" class="tool-form">
+        <div class="field field-narrow"><label for="init-swap">swappiness（0-100）</label><input id="init-swap" type="number" min="0" max="100" value="${esc(d.swappiness || '10')}"></div>
+        <button type="submit" class="btn btn-primary">保存 swappiness</button>
+      </form>
+    </article>
+  </div>`;
+  $('#init-tz-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = $('#init-tz').value.trim();
+    if (!v) return;
+    runInitAction('timezone', v, $('button[type="submit"]', e.currentTarget));
+  });
+  $('#init-ntp-btn').addEventListener('click', (e) => runInitAction('ntp', '', e.currentTarget));
+  $('#init-bbr-btn').addEventListener('click', async (e) => {
+    const ok = await confirmDialog({ title: '开启 BBR', message: '将写入 /etc/sysctl.d/99-toolbox-bbr.conf 并执行 sysctl --system，是否继续？', confirmLabel: '开启 BBR' });
+    if (ok) runInitAction('bbr', '', e.currentTarget);
+  });
+  $('#init-swap-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    runInitAction('swappiness', $('#init-swap').value, $('button[type="submit"]', e.currentTarget));
+  });
+}
+
+async function runInitAction(action, value, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const d = await api('/api/init/action', { method: 'POST', body: { action, value: value ?? '' } });
+    showToast(d.message || '操作成功', 'ok');
+    if (d.status) renderInit(d.status);
+    else loadInit();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showToast(ex.message, 'fail');
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function loadPackages() {
+  const root = $('#packages-root');
+  if (!root) return;
+  root.innerHTML = '<div class="card"><div class="result-loading"><span class="spinner" aria-hidden="true"></span>正在检查可更新的软件包…</div></div>';
+  try {
+    const d = await api('/api/packages');
+    if (!d.available) {
+      root.innerHTML = `<div class="card">${errorHtml('软件包检测不可用', d.message || '未检测到 apt / dnf / yum')}</div>`;
+      return;
+    }
+    const list = (d.updates || []).map((p) => `<li><code>${esc(p)}</code></li>`).join('');
+    root.innerHTML = `<article class="card">
+      <header class="card-head"><h3>可更新的软件包</h3><span class="card-tag">${esc(d.manager)}</span></header>
+      <dl class="info-list"><dt>包管理器</dt><dd>${esc(d.manager)}</dd><dt>可更新数量</dt><dd>${d.update_count ?? (d.updates || []).length} 个</dd></dl>
+      ${d.message ? `<div class="result-banner warn">${esc(d.message)}</div>` : ''}
+      ${list ? `<ul class="path-list two-col">${list}</ul>` : '<p class="muted">没有检测到可更新的软件包。</p>'}
+      <p class="muted small">为避免网页误操作，Web 端只读展示；更新软件包请在 SSH 中运行 sudo toolbox →「4) 软件安装与管理」。</p>
+    </article>`;
+    setUpdated();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    root.innerHTML = `<div class="card">${errorHtml('检查失败', ex.message)}</div>`;
+  }
+}
+
+async function loadBackups() {
+  const body = $('#backups-body');
+  const dir = $('#backups-dir');
+  if (!body) return;
+  body.innerHTML = '<tr><td colspan="4" class="empty-row">正在读取备份列表…</td></tr>';
+  try {
+    const d = await api('/api/backups');
+    const list = d.backups || [];
+    if (dir) dir.textContent = `备份目录：${d.dir}（共 ${list.length} 个备份）`;
+    body.innerHTML = list.length ? list.map((b) => `<tr><td><code>${esc(b.name)}</code></td><td>${esc(fmtBytes(b.size))}</td><td>${esc(b.mod_time)}</td><td><button type="button" class="btn btn-outline btn-sm" data-restore="${esc(b.name)}">恢复</button></td></tr>`).join('') : '<tr><td colspan="4" class="empty-row">还没有备份，点击右上角「创建备份」生成第一个备份</td></tr>';
+    setUpdated();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    body.innerHTML = `<tr><td colspan="4" class="empty-row">${esc(ex.message)}</td></tr>`;
+  }
+}
+
+async function onBackupCreate(event) {
+  const btn = event.currentTarget;
+  const host = $('#backups-result');
+  if (btn) btn.disabled = true;
+  host.innerHTML = loadingHtml('正在创建配置备份…');
+  try {
+    const f = await api('/api/backups', { method: 'POST', body: {} });
+    host.innerHTML = `<div class="result-banner ok">备份已创建：${esc(f.name)}（${esc(fmtBytes(f.size))}）</div>`;
+    showToast('备份已创建', 'ok');
+    loadBackups();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    host.innerHTML = errorHtml('创建备份失败', ex.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function onBackupRestoreClick(event) {
+  const btn = event.target.closest('button[data-restore]');
+  if (!btn) return;
+  const name = btn.dataset.restore;
+  const ok = await confirmDialog({ title: '恢复备份', message: `恢复备份 ${name} 会覆盖当前面板配置与 systemd 服务文件，是否继续？`, confirmLabel: '恢复并覆盖' });
+  if (!ok) return;
+  btn.disabled = true;
+  try {
+    const d = await api('/api/backups/restore', { method: 'POST', body: { name } });
+    $('#backups-result').innerHTML = `<div class="result-banner ok">${esc(d.message || '已恢复')}</div>`;
+    showToast('备份已恢复', 'ok');
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    $('#backups-result').innerHTML = errorHtml('恢复失败', ex.message);
+    btn.disabled = false;
+  }
+}
+
+async function loadUpdate() {
+  const result = $('#update-result');
+  if (!result) return;
+  result.innerHTML = loadingHtml('正在检查更新（GitHub Release）…');
+  try {
+    const d = await api('/api/update');
+    state.updateData = d;
+    $('#update-current').textContent = `当前版本 ${d.current}`;
+    renderUpdateCheck(d);
+    renderAutoUpdate(d.auto || {});
+    setUpdated();
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    result.innerHTML = errorHtml('检查更新失败', ex.message);
+  }
+}
+
+function renderUpdateCheck(d) {
+  const host = $('#update-result');
+  const applyBtn = $('#update-apply-btn');
+  if (!host) return;
+  if (!d.check_ok) {
+    host.innerHTML = errorHtml('检查更新失败', d.check_error || '网络错误');
+    if (applyBtn) applyBtn.hidden = true;
+    return;
+  }
+  const notes = d.notes ? `<pre class="log-pre small-pre">${esc(String(d.notes).trim())}</pre>` : '';
+  const link = d.release_url ? `<p><a href="${esc(d.release_url)}" target="_blank" rel="noopener noreferrer">在 GitHub 查看 Release 页面</a></p>` : '';
+  if (d.current === 'dev' || /dev/i.test(d.current)) {
+    host.innerHTML = `<div class="result-banner warn"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>当前是开发版本（dev），不支持在线更新</div><p class="muted">最新发布版本：<strong>${esc(d.latest || '—')}</strong></p>${link}`;
+    if (applyBtn) applyBtn.hidden = true;
+    return;
+  }
+  if (d.has_update) {
+    host.innerHTML = `<div class="result-banner warn"><svg class="icon" aria-hidden="true"><use href="#i-update"/></svg>发现新版本 ${esc(d.latest)}（当前 ${esc(d.current)}）</div>${notes}${link}`;
+    if (applyBtn) {
+      applyBtn.hidden = false;
+      applyBtn.textContent = `立即更新到 ${d.latest}`;
+      applyBtn.disabled = false;
+    }
+  } else {
+    host.innerHTML = `<div class="result-banner ok"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>当前已是最新版本（${esc(d.latest || d.current)}）</div>${link}`;
+    if (applyBtn) applyBtn.hidden = true;
+  }
+}
+
+function renderAutoUpdate(auto) {
+  const tag = $('#autoupdate-tag');
+  const host = $('#autoupdate-result');
+  const btn = $('#autoupdate-btn');
+  if (tag) tag.textContent = auto.enabled ? (auto.timer_active ? '已开启 · 运行中' : '已开启 · 未激活') : '未开启';
+  if (host) host.innerHTML = `<div class="result-banner ${auto.enabled ? 'ok' : 'warn'}">${esc(auto.message || (auto.enabled ? '自动更新已开启' : '自动更新未开启'))}</div>`;
+  if (btn) {
+    btn.textContent = auto.enabled ? '关闭自动更新' : '开启自动更新';
+    btn.disabled = !auto.supported && !auto.enabled;
+    btn.className = auto.enabled ? 'btn btn-outline' : 'btn btn-primary';
+  }
+}
+
+async function onUpdateCheck() {
+  const btn = $('#update-check-btn');
+  if (btn) btn.disabled = true;
+  try {
+    await loadUpdate();
+    showToast('已重新检查更新', 'ok', 2000);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function onUpdateApply() {
+  const d = state.updateData;
+  if (!d || !d.has_update) return;
+  const ok = await confirmDialog({ title: '立即更新', message: `确认更新到 ${d.latest}？将下载安装包、校验 sha256 并替换当前程序，随后尝试重启面板服务。`, confirmLabel: '立即更新' });
+  if (!ok) return;
+  const btn = $('#update-apply-btn');
+  const host = $('#update-result');
+  if (btn) btn.disabled = true;
+  host.innerHTML = loadingHtml('正在下载、校验并替换程序文件…');
+  try {
+    const res = await api('/api/update/apply', { method: 'POST', body: { force: false } });
+    host.innerHTML = `<div class="result-banner ok"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>${esc(res.message || '更新完成')}</div>
+      <p class="result-meta">版本：<strong>${esc(res.result.from)} → ${esc(res.result.to)}</strong>，旧版本已备份为 ${esc(res.result.backup)}。如果面板服务重启，页面可能短暂无法访问，稍后刷新即可。</p>`;
+    showToast('更新完成，服务即将重启', 'ok', 6000);
+    if (btn) btn.hidden = true;
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    host.innerHTML = errorHtml('更新失败', ex.message);
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function onAutoUpdateToggle() {
+  const auto = state.updateData && state.updateData.auto;
+  const enable = !(auto && auto.enabled);
+  const ok = await confirmDialog({
+    title: enable ? '开启自动更新' : '关闭自动更新',
+    message: enable ? '将创建 systemd timer，每天自动检查 GitHub Release，有新版本时自动下载、校验、替换并重启服务。' : '将停止并删除自动更新定时器，之后需要手动检查更新。',
+    confirmLabel: enable ? '开启' : '关闭',
+  });
+  if (!ok) return;
+  const btn = $('#autoupdate-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const d = await api('/api/autoupdate', { method: 'POST', body: { enable } });
+    if (state.updateData) state.updateData.auto = d.auto;
+    renderAutoUpdate(d.auto || {});
+    showToast(enable ? '自动更新已开启' : '自动更新已关闭', 'ok');
+  } catch (ex) {
+    if (handleAuthError(ex)) return;
+    showToast(ex.message, 'fail');
+    if (btn) btn.disabled = false;
+  }
+}
+
 /* ---------- Events ---------- */
 
 function bindEvents() {
@@ -864,6 +1496,39 @@ function bindEvents() {
 
   $('#ports-filter').addEventListener('input', renderPorts);
   $('#processes-filter').addEventListener('input', renderProcesses);
+
+  $('#firewall-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const input = $('#firewall-port');
+    if (!input.checkValidity()) { input.reportValidity(); return; }
+    loadFirewall(Number(input.value));
+  });
+  $('#disk-form').addEventListener('submit', onDiskSubmit);
+  $('#large-form').addEventListener('submit', onLargeSubmit);
+  $('#service-form').addEventListener('submit', onServiceSubmit);
+  $('#logs-form').addEventListener('submit', (event) => { event.preventDefault(); loadLogs(); });
+  $('#speed-form').addEventListener('submit', onSpeedSubmit);
+  $('#backup-create-btn').addEventListener('click', onBackupCreate);
+  $('#backups-body').addEventListener('click', onBackupRestoreClick);
+  $('#update-check-btn').addEventListener('click', onUpdateCheck);
+  $('#update-apply-btn').addEventListener('click', onUpdateApply);
+  $('#autoupdate-btn').addEventListener('click', onAutoUpdateToggle);
+
+  const tabs = $$('.tab-btn');
+  tabs.forEach((btn, index) => {
+    btn.addEventListener('click', () => switchToolTab(btn.dataset.tab));
+    btn.addEventListener('keydown', (event) => {
+      let next = index;
+      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      else return;
+      event.preventDefault();
+      tabs[next].focus();
+      switchToolTab(tabs[next].dataset.tab);
+    });
+  });
 }
 
 async function init() {

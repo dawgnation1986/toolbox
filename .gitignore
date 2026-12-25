@@ -4,3 +4,5 @@ dist/
 *.out
 .env
 toolbox
+# 临时截图
+_mobile-*.png

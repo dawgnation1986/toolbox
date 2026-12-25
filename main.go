@@ -17,6 +17,7 @@ import (
 
 	"github.com/dawgnation1986/toolbox/internal/auth"
 	"github.com/dawgnation1986/toolbox/internal/config"
+	"github.com/dawgnation1986/toolbox/internal/firewall"
 	"github.com/dawgnation1986/toolbox/internal/nettools"
 	"github.com/dawgnation1986/toolbox/internal/server"
 	"github.com/dawgnation1986/toolbox/internal/sysd"
@@ -56,6 +57,32 @@ func main() {
 		err = cmdTCP(os.Args[2:])
 	case "http":
 		err = cmdHTTP(os.Args[2:])
+	case "firewall":
+		err = cmdFirewall(os.Args[2:])
+	case "checkup":
+		err = cmdCheckup(os.Args[2:])
+	case "disk":
+		err = cmdDisk(os.Args[2:])
+	case "largefiles":
+		err = cmdLargeFiles(os.Args[2:])
+	case "services":
+		err = cmdServices(os.Args[2:])
+	case "logs":
+		err = cmdLogs(os.Args[2:])
+	case "speed":
+		err = cmdSpeed(os.Args[2:])
+	case "sshaudit":
+		err = cmdSSHAudit(os.Args[2:])
+	case "siteenv":
+		err = cmdSiteEnv(os.Args[2:])
+	case "packages":
+		err = cmdPackages(os.Args[2:])
+	case "backup":
+		err = cmdBackup(os.Args[2:])
+	case "update":
+		err = cmdUpdate(os.Args[2:])
+	case "autoupdate":
+		err = cmdAutoUpdate(os.Args[2:])
 	case "panel":
 		if len(os.Args) == 2 {
 			err = runMenu(true)
@@ -89,6 +116,19 @@ func usage() {
   dns <域名> [--type A] [--json]     DNS 记录查询
   tcp <主机> <端口> [--timeout 3]    TCP 端口连通性检测
   http <URL> [--json]               HTTP / SSL 证书检测
+  firewall [--port 8848] [--allow]  防火墙 / 面板 / 云安全组检测与自动放行
+  checkup [--json]                  系统巡检评分
+  disk [目录] [--top 20]            目录磁盘占用分析
+  largefiles [目录] [--min-mb 50]    查找大文件
+  services [list|start|stop|restart|enable|disable] [服务]  systemd 服务管理
+  logs [--lines 80]                 查看系统错误日志
+  speed [--size 10]                 网络测速
+  sshaudit                          SSH 安全审计
+  siteenv                            建站环境 / 宝塔 / 1Panel 检测
+  packages [updates|update|upgrade|install|remove|clean] [包名]
+  backup [create|list|restore <文件>] 备份 / 恢复面板配置
+  update [--check] [--force]        检查更新 / 更新到最新版本
+  autoupdate [status|on|off]        自动更新定时器（systemd timer）
   panel                            打开 Web 管理面板菜单
   panel status                     查看面板状态
   panel enable [选项]               脚本模式：直接开启 Web 管理面板（需 root）
@@ -266,6 +306,7 @@ type enableResult struct {
 	urls        []string
 	started     bool
 	systemd     bool
+	fw          firewall.Report
 }
 
 func panelEnable(args []string) error {
@@ -390,12 +431,15 @@ func enablePanel(cfgPath string, cfg config.Config, port int, listen, password, 
 	if cfg.Panel.TLSCert != "" {
 		scheme = "https"
 	}
+	// 自动尝试放行本机防火墙，并探测面板 / 云厂商给出针对性指引
+	fw := firewall.Open(port)
 	res = enableResult{
 		cfg:         cfg,
 		newPassword: newPassword,
 		urls:        accessURLs(scheme, cfg.Panel.Listen, cfg.Panel.Port),
 		started:     started,
 		systemd:     usedSystemd,
+		fw:          fw,
 	}
 	return res, nil
 }
@@ -422,9 +466,45 @@ func printEnableResult(res enableResult, cli bool) {
 		fmt.Println("可在终端菜单选择「Web 管理面板 → 前台运行面板」，或运行: sudo toolbox serve")
 	}
 	fmt.Println()
-	fmt.Printf("请确认云厂商安全组和服务器防火墙已放行 TCP %d 端口。\n", cfg.Panel.Port)
+	fmt.Println("端口放行：")
+	if res.fw.AutoMessage != "" {
+		fmt.Printf("  %s\n", res.fw.AutoMessage)
+	}
+	if res.fw.Backend != "" {
+		fmt.Printf("  本机防火墙: %s（%s）｜ 服务器面板: %s ｜ 云厂商: %s\n", res.fw.Backend, activeText(res.fw.BackendActive), panelText(res.fw.Panel), res.fw.Provider)
+	}
+	for _, step := range res.fw.Steps {
+		fmt.Printf("  - %s\n", step)
+	}
+	fmt.Println()
 	if cli {
 		fmt.Println("以后管理面板：运行 sudo toolbox，选择「Web 管理面板」。")
+	}
+}
+
+func activeText(active bool) string {
+	if active {
+		return "已启用"
+	}
+	return "未启用"
+}
+
+func panelText(panel string) string {
+	if panel == "" {
+		return "未检测到"
+	}
+	return panel
+}
+
+func printFirewallReport(fw firewall.Report) {
+	fmt.Printf("检测端口: TCP %d\n", fw.Port)
+	fmt.Printf("本机防火墙: %s（%s），端口状态: %s\n", fw.Backend, activeText(fw.BackendActive), map[bool]string{true: "已放行 / 无拦截", false: "未放行"}[fw.AllowsPort])
+	fmt.Printf("服务器面板: %s\n", panelText(fw.Panel))
+	fmt.Printf("云厂商:     %s\n", fw.Provider)
+	fmt.Printf("自动放行结果: %s\n\n", fw.AutoMessage)
+	fmt.Println("放行位置指引：")
+	for _, step := range fw.Steps {
+		fmt.Printf("  - %s\n", step)
 	}
 }
 
@@ -493,6 +573,13 @@ func printPanelStatus(cfgPath string, cfg config.Config) {
 		fmt.Println("systemd:  未使用")
 	}
 	if cfg.Panel.Enabled {
+		fw := firewall.Inspect(cfg.Panel.Port)
+		state := "未放行"
+		if fw.AllowsPort {
+			state = "已放行 / 无拦截"
+		}
+		fmt.Printf("端口放行: 本机防火墙 %s（%s），TCP %d %s；面板 %s；云厂商 %s\n", fw.Backend, activeText(fw.BackendActive), cfg.Panel.Port, state, panelText(fw.Panel), fw.Provider)
+		fmt.Println("          需要放行或查看步骤：sudo toolbox → 防火墙与端口放行")
 		scheme := "http"
 		if cfg.Panel.TLSCert != "" {
 			scheme = "https"

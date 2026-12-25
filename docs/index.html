@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#ffffff">
 <title>Miyuku Toolbox · 云服务器工具箱，一条 curl 就装好</title>
-<meta name="description" content="Miyuku Toolbox 是一款单文件、零依赖的 Linux 云服务器工具箱：curl 一键安装，默认关闭的 Web 管理面板，通过 SSH 开启后使用服务器 IP + 自定义端口访问。">
+<meta name="description" content="Miyuku Toolbox 是一款单文件、零依赖的 Linux 云服务器工具箱：curl 一键安装，sudo toolbox 打开 16 项数字菜单；系统巡检、防火墙自动放行、宝塔 / 1Panel / 云厂商检测、9 个运维工具、检查更新与自动更新；Web 面板默认关闭，初始化可用默认配置一键开启。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Cpath d='M17 20l13 12-13 12M34 44h13' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -235,9 +235,9 @@
     <section class="hero">
       <div class="wrap">
         <div>
-          <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Go 单文件 · 云服务器工具箱</span>
+          <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Go 单文件 · v1.2.0 · 16 项运维功能</span>
           <h1>云服务器工具箱，<br><em>一条 curl</em> 就装好。</h1>
-          <p class="hero-lead">Miyuku Toolbox 把系统概览、网络诊断、监听端口和进程查看装进一个零依赖的二进制文件。安装后在 SSH 里运行 <code>sudo toolbox</code> 打开终端菜单；Web 管理面板默认关闭，需要在菜单里选择初始化才会开启，用服务器 IP 加自定义端口访问。</p>
+          <p class="hero-lead">Miyuku Toolbox 把系统巡检、防火墙放行、建站环境检测、备份恢复和检查更新装进一个零依赖的二进制文件。安装后在 SSH 运行 <code>sudo toolbox</code> 打开 16 项数字菜单；Web 管理面板默认关闭，在菜单里初始化时可用默认配置一键开启，自动生成随机密码并尽量自动放行端口。</p>
           <div class="cmd-box">
             <code id="hero-cmd">curl -fsSL https://raw.githubusercontent.com/dawgnation1986/toolbox/main/install.sh | sudo bash</code>
             <button type="button" class="btn btn-primary btn-sm" data-copy="#hero-cmd">复制命令</button>
@@ -264,9 +264,9 @@
 
     <div class="stripe" aria-label="项目数据">
       <div class="wrap">
-        <div class="stripe-item"><strong>6.3 MB</strong><span>单二进制，内嵌前端</span></div>
-        <div class="stripe-item"><strong>0</strong><span>运行时外部依赖</span></div>
-        <div class="stripe-item"><strong>2</strong><span>架构：amd64 / arm64</span></div>
+        <div class="stripe-item"><strong>7.5 MB</strong><span>单二进制，内嵌前端</span></div>
+        <div class="stripe-item"><strong>16 项</strong><span>终端数字菜单</span></div>
+        <div class="stripe-item"><strong>13+</strong><span>运维与诊断能力</span></div>
         <div class="stripe-item"><strong>默认 0</strong><span>开放端口，SSH 开启面板</span></div>
       </div>
     </div>
@@ -276,7 +276,7 @@
         <div class="sec-head">
           <p class="kicker">Features</p>
           <h2>服务器上常用的，都在一个工具箱里</h2>
-          <p>不用再为了查一个端口、测一次 DNS 去记一堆命令。终端菜单、CLI 和 Web 面板共用同一套能力。</p>
+          <p>从安装、巡检、放行端口到备份恢复和版本更新，终端菜单、CLI 和 Web 面板共用同一套能力，不用再为了查一个端口、测一次 DNS 去记一堆命令。</p>
         </div>
         <div class="feature-grid">
           <article class="feature">
@@ -286,28 +286,43 @@
           </article>
           <article class="feature">
             <span class="f-icon"><svg class="icon"><use href="#ic-lock"/></svg></span>
-            <h3>终端菜单 + 默认关闭</h3>
-            <p>安装后不监听任何端口。SSH 运行 <code>sudo toolbox</code> 进入数字菜单，选择「Web 管理面板」初始化才会启动服务并生成随机密码。</p>
+            <h3>终端菜单 · 16 项</h3>
+            <p><code>sudo toolbox</code>（或 <code>sudo tb</code>）打开数字菜单：系统概览、巡检、初始化、软件包、防火墙、网络诊断、端口、进程、磁盘、服务、日志、建站环境、SSH 审计、备份、更新、Web 面板。</p>
+          </article>
+          <article class="feature">
+            <span class="f-icon"><svg class="icon"><use href="#ic-shield"/></svg></span>
+            <h3>默认配置一键开启</h3>
+            <p>Web 面板初始化提供「一键默认配置开启」：0.0.0.0:8848、随机密码并尝试自动放行端口；也可以选自定义配置，所有默认值已经预填。</p>
           </article>
           <article class="feature">
             <span class="f-icon"><svg class="icon"><use href="#ic-server"/></svg></span>
-            <h3>IP + 端口直接访问</h3>
-            <p>在菜单里填写监听地址和端口即可；只允许本机反代时监听 <code>127.0.0.1</code>，配合宝塔 Nginx 与已有 SSL 证书使用。</p>
+            <h3>防火墙与面板 / 云厂商指引</h3>
+            <p>自动识别 ufw / firewalld / nftables / iptables 并尝试放行本机端口；同时检测宝塔 / aaPanel / 1Panel 与常见云厂商，分别告诉你去哪个菜单放行。</p>
           </article>
           <article class="feature">
             <span class="f-icon"><svg class="icon"><use href="#ic-net"/></svg></span>
+            <h3>系统巡检评分</h3>
+            <p>CPU、内存、Swap、磁盘、负载、失败服务一次检查，给出 100 分制评分、健康等级与逐项问题建议。</p>
+          </article>
+          <article class="feature">
+            <span class="f-icon"><svg class="icon"><use href="#ic-ports"/></svg></span>
+            <h3>9 个运维工具页</h3>
+            <p>磁盘占用、大文件查找、systemd 服务启停、系统日志、网络测速、SSH 安全审计、建站环境与面板检测、系统初始化（时区 / NTP / BBR / swappiness）、软件更新、配置备份恢复。</p>
+          </article>
+          <article class="feature">
+            <span class="f-icon"><svg class="icon"><use href="#ic-procs"/></svg></span>
             <h3>网络诊断</h3>
             <p>DNS 记录查询（A / AAAA / CNAME / MX / TXT / NS）、TCP 端口连通性检测、HTTP 状态与 SSL 证书有效期检查。</p>
           </article>
           <article class="feature">
-            <span class="f-icon"><svg class="icon"><use href="#ic-ports"/></svg></span>
-            <h3>端口与进程</h3>
-            <p>直接读取 /proc，展示监听中的 TCP 端口、所属进程，以及按 CPU 占用排序的进程列表，无需安装额外组件。</p>
+            <span class="f-icon"><svg class="icon"><use href="#ic-arrow"/></svg></span>
+            <h3>检查更新 + 自动更新</h3>
+            <p>检查 GitHub Release 新版本，一键下载、校验 SHA-256 并替换程序；可开启 systemd timer 每天自动更新，API 限流时自动回退解析 releases/latest。</p>
           </article>
           <article class="feature">
-            <span class="f-icon"><svg class="icon"><use href="#ic-shield"/></svg></span>
+            <span class="f-icon"><svg class="icon"><use href="#ic-lock"/></svg></span>
             <h3>克制的安全设计</h3>
-            <p>PBKDF2-SHA256 密码哈希、12 小时会话、CSRF 校验、登录限流、CSP 与安全响应头，systemd 守护运行。</p>
+            <p>PBKDF2-SHA256 密码哈希、12 小时会话、CSRF 校验、登录限流、CSP 与安全响应头；Web 面板默认关闭，开启 / 关闭 / 改密只在 SSH 终端菜单完成。</p>
           </article>
         </div>
       </div>
@@ -318,24 +333,32 @@
         <div class="sec-head">
           <p class="kicker">Interface</p>
           <h2>终端菜单和 Web 面板，都清爽好用</h2>
-          <p>SSH 里运行 <code>sudo toolbox</code> 进入终端数字菜单；Web 面板采用白色为主、蓝色点缀的扁平设计，原生 HTML / CSS / JS 内嵌进二进制，没有构建步骤和外部 CDN。</p>
+          <p>SSH 里运行 <code>sudo toolbox</code> 进入 16 项终端数字菜单；Web 面板有 9 个导航页和 9 个运维工具标签页，白色为主、蓝色点缀的扁平设计，原生 HTML / CSS / JS 内嵌进二进制，没有构建步骤和外部 CDN。</p>
         </div>
         <div class="gallery">
           <figure class="gallery-item wide">
-            <img src="screenshots/menu.png" width="1224" height="554" alt="sudo toolbox 终端菜单：系统信息概览、网络诊断、监听端口、进程列表和 Web 管理面板入口">
-            <figcaption><strong>终端菜单</strong><span>sudo toolbox · 数字选项 · 不用记参数</span></figcaption>
+            <img src="screenshots/menu.png" width="1224" height="720" alt="sudo toolbox 终端数字菜单：系统概览、巡检、初始化、软件包、防火墙、网络诊断、端口、进程、磁盘、服务、日志、建站环境、SSH 审计、备份、更新和 Web 管理面板">
+            <figcaption><strong>终端菜单 · 16 项</strong><span>sudo toolbox · 数字选项 · 不用记参数</span></figcaption>
           </figure>
           <figure class="gallery-item wide">
             <img src="screenshots/overview.png" width="1440" height="1000" alt="概览页：CPU、内存、磁盘、运行时间与快捷诊断">
             <figcaption><strong>概览</strong><span>资源卡片 · 服务器信息 · 磁盘使用 · 快捷诊断</span></figcaption>
           </figure>
           <figure class="gallery-item crop">
-            <img src="screenshots/network.png" width="1440" height="1764" alt="网络诊断页：DNS 查询、TCP 端口检测与 HTTP / SSL 证书检测">
-            <figcaption><strong>网络诊断</strong><span>DNS · TCP · HTTP / SSL</span></figcaption>
+            <img src="screenshots/checkup.png" width="1440" height="1000" alt="系统巡检页：100 分制评分、CPU 内存磁盘指标和检查结果">
+            <figcaption><strong>系统巡检</strong><span>100 分制评分 · 指标卡片 · 问题建议</span></figcaption>
           </figure>
           <figure class="gallery-item crop">
-            <img src="screenshots/system.png" width="1440" height="1000" alt="系统信息页：系统、处理器、内存、磁盘与网络接口">
-            <figcaption><strong>系统信息</strong><span>硬件 · 磁盘 · 网络接口</span></figcaption>
+            <img src="screenshots/firewall.png" width="1440" height="1000" alt="防火墙放行页：本机防火墙、端口状态、服务器面板、云厂商与放行步骤">
+            <figcaption><strong>防火墙放行</strong><span>自动放行 · 宝塔 / 1Panel · 云安全组指引</span></figcaption>
+          </figure>
+          <figure class="gallery-item crop">
+            <img src="screenshots/tools-disk.png" width="1440" height="1352" alt="运维工具页：磁盘目录占用与大文件查找">
+            <figcaption><strong>运维工具</strong><span>磁盘与大文件 · 服务 · 日志 · 测速 · 备份</span></figcaption>
+          </figure>
+          <figure class="gallery-item crop">
+            <img src="screenshots/update.png" width="1440" height="1000" alt="系统更新页：检查 GitHub Release 新版本与自动更新开关">
+            <figcaption><strong>检查更新</strong><span>SHA-256 校验 · 一键替换 · 自动更新定时器</span></figcaption>
           </figure>
         </div>
       </div>
@@ -361,24 +384,25 @@
           <article class="step">
             <div class="step-num">2</div>
             <h3>SSH 打开终端菜单初始化</h3>
-            <p>运行 <code>sudo toolbox</code>（或 <code>sudo tb</code>），选择 <strong>5) Web 管理面板 → 1) 初始化并开启 Web 面板</strong>。监听地址默认 <code>0.0.0.0</code>，端口默认 <code>8848</code>，密码留空会自动生成 16 位随机密码并只显示一次。</p>
+            <p>运行 <code>sudo toolbox</code>（或 <code>sudo tb</code>），选择 <strong>15) Web 管理面板 → 1) 初始化并开启 Web 面板 → 1) 一键默认配置开启</strong>：监听 <code>0.0.0.0</code>、端口 <code>8848</code>、随机密码，并尝试自动放行端口。</p>
             <div class="code-block has-copy">
               <code id="cmd-enable">sudo toolbox</code>
               <button type="button" class="copy-btn" data-copy="#cmd-enable">复制</button>
             </div>
             <div class="code-block">
-              <code>5) Web 管理面板 → 1) 初始化并开启 Web 面板</code>
+              <code>15) Web 管理面板 → 1) 初始化并开启 → 1) 一键默认配置开启</code>
             </div>
+            <p style="margin:14px 0 0">要改端口或只监听 <code>127.0.0.1</code> 给 Nginx 反代，选 <strong>2) 自定义配置</strong>，默认值已经预填。</p>
           </article>
           <article class="step">
             <div class="step-num">3</div>
-            <h3>放行端口并访问</h3>
-            <p>在安全组与服务器防火墙放行初始化时设置的端口（默认 TCP 8848），然后浏览器打开：</p>
+            <h3>按提示放行端口并访问</h3>
+            <p>初始化结果会直接告诉你端口放行情况：本机防火墙能自动放行就自动放行；检测到宝塔 / aaPanel / 1Panel 会提示到面板「安全 / 防火墙」放行；云服务器还会提示到安全组放行 TCP 8848。然后打开：</p>
             <div class="code-block"><code>http://&lt;服务器IP&gt;:8848/</code></div>
-            <p style="margin:14px 0 0">关闭、改密或改端口：再次运行 <code>sudo toolbox</code> 在菜单里操作。</p>
+            <p style="margin:14px 0 0">关闭、改密或改端口：再次运行 <code>sudo toolbox</code> 在菜单里操作；更新与自动更新在「系统更新」页或菜单 <code>14)</code>。</p>
           </article>
         </div>
-        <p class="install-foot"><strong>提示：</strong>初始化时监听地址填 <code>127.0.0.1</code>、端口填 <code>8848</code>，再用宝塔站点 Nginx 反向代理到该端口，即可复用 <code>toolbox.miyuku.dpdns.org</code> 已部署的 Let's Encrypt 证书。忘记密码或修改端口都可以再次运行 <code>sudo toolbox</code> 在终端菜单里完成；<code>panel enable / disable / password</code> 仍保留作脚本模式。</p>
+        <p class="install-foot"><strong>提示：</strong>想复用 <code>toolbox.miyuku.dpdns.org</code> 已部署的 Let's Encrypt 证书，可在自定义配置里把监听地址填 <code>127.0.0.1</code>、端口填 <code>8848</code>，再用宝塔站点 Nginx 反向代理到该端口。忘记密码、修改端口、开关面板都可以再次运行 <code>sudo toolbox</code> 在终端菜单里完成；<code>panel enable / disable / password</code> 仍保留作脚本模式。</p>
       </div>
     </section>
 
@@ -399,11 +423,11 @@
             </div>
             <div class="sec-item">
               <span class="icon-wrap"><svg class="icon"><use href="#ic-server"/></svg></span>
-              <div><strong>最小化运行权限</strong><span>systemd 单元启用 NoNewPrivileges 与 PrivateTmp；仅以只读方式读取 /proc 与系统信息，不提供文件管理、命令执行等高风险功能。</span></div>
+              <div><strong>最小化运行权限</strong><span>systemd 单元启用 NoNewPrivileges 与 PrivateTmp；Web 端不提供任意命令执行与文件管理器，只提供白名单化运维动作（服务启停、防火墙放行、初始化、备份恢复、更新），破坏性操作使用原生 <code>&lt;dialog&gt;</code> 二次确认。</span></div>
             </div>
             <div class="sec-item">
               <span class="icon-wrap"><svg class="icon"><use href="#ic-net"/></svg></span>
-              <div><strong>HTTPS 可选</strong><span>可直接指定 <code>--tls-cert</code> 与 <code>--tls-key</code> 启用 HTTPS，也可监听 127.0.0.1 交给现有 Nginx 反向代理处理证书。</span></div>
+              <div><strong>更新校验与 HTTPS</strong><span>自更新会下载官方 Release 资产并比对 <code>checksums.txt</code> 的 SHA-256，替换前把旧版本备份为 <code>toolbox.bak</code>；也可直接指定 <code>--tls-cert</code> 与 <code>--tls-key</code> 启用 HTTPS，或监听 127.0.0.1 交给 Nginx 反代。</span></div>
             </div>
           </div>
         </div>
@@ -412,9 +436,9 @@
           <ul class="stack-list">
             <li><b>后端</b><span>Go 1.23 · 标准库 HTTP · 无第三方依赖 · 单静态二进制</span></li>
             <li><b>前端</b><span>原生 HTML / CSS / JS · <code>embed</code> 内嵌 · 无构建步骤与外部 CDN</span></li>
-            <li><b>界面</b><span>终端数字菜单 + Web 面板（白色主色、蓝色点缀、扁平化设计；响应式侧栏与可横向滚动表格）</span></li>
+            <li><b>界面</b><span>16 项终端数字菜单 + Web 9 个导航页 / 9 个运维工具标签页（白色主色、蓝色点缀、扁平化设计；响应式侧栏与可横向滚动表格）</span></li>
             <li><b>规范</b><span>参考 GoogleChrome/modern-web-guidance：原生表单 autocomplete、<code>&lt;dialog&gt;</code>、<code>popover="manual"</code> 通知、容器与网格布局</span></li>
-            <li><b>部署</b><span>systemd 服务 · 配置权限 0600 · 支持 Linux amd64 / arm64</span></li>
+            <li><b>部署</b><span>systemd 服务 + 自动更新 timer · 配置权限 0600 · 支持 Linux amd64 / arm64 · 当前版本 v1.2.0</span></li>
           </ul>
           <p class="stack-note">仓库：<a href="https://github.com/dawgnation1986/toolbox" rel="noopener">github.com/dawgnation1986/toolbox</a><br>发布包：<a href="https://github.com/dawgnation1986/toolbox/releases" rel="noopener">Releases</a> · 许可证：MIT</p>
         </aside>

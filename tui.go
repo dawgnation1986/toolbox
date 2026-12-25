@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -15,8 +16,11 @@ import (
 
 	"github.com/dawgnation1986/toolbox/internal/auth"
 	"github.com/dawgnation1986/toolbox/internal/config"
+	"github.com/dawgnation1986/toolbox/internal/firewall"
+	"github.com/dawgnation1986/toolbox/internal/ops"
 	"github.com/dawgnation1986/toolbox/internal/sysd"
 	"github.com/dawgnation1986/toolbox/internal/system"
+	"github.com/dawgnation1986/toolbox/internal/update"
 )
 
 const (
@@ -239,14 +243,24 @@ func (t *tui) mainMenu() error {
 			panelTag = t.c(ansiGreen, "[已开启]")
 		}
 		t.item("1", "系统信息概览", "")
-		t.item("2", "网络与诊断（DNS / TCP / HTTP）", "")
-		t.item("3", "监听端口", "")
-		t.item("4", "进程列表（CPU 占用 Top 30）", "")
-		t.item("5", "Web 管理面板（初始化 / 开启 / 关闭）", panelTag)
-		t.item("6", "帮助与关于", "")
+		t.item("2", "系统巡检与评分", "")
+		t.item("3", "系统初始化与优化（时区 / NTP / BBR）", "")
+		t.item("4", "软件安装与管理（apt / dnf / yum）", "")
+		t.item("5", "防火墙与端口放行（自动放行 + 面板/云厂商指引）", "")
+		t.item("6", "网络与诊断（DNS / TCP / HTTP / 测速）", "")
+		t.item("7", "监听端口与进程", "")
+		t.item("8", "磁盘占用与大文件", "")
+		t.item("9", "服务管理（systemd）", "")
+		t.item("10", "日志查看", "")
+		t.item("11", "建站环境与面板检测（宝塔 / 1Panel）", "")
+		t.item("12", "SSH 安全审计", "")
+		t.item("13", "备份与恢复", "")
+		t.item("14", "检查更新与自动更新", t.c(ansiDim, "当前 "+version))
+		t.item("15", "Web 管理面板（初始化 / 开启 / 关闭）", panelTag)
+		t.item("16", "帮助与关于", "")
 		t.item("0", "退出", "")
 		fmt.Fprintln(t.out)
-		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-6]"), "", "")
+		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-16]"), "", "")
 		if err != nil {
 			return eofOK(err)
 		}
@@ -256,29 +270,69 @@ func (t *tui) mainMenu() error {
 				return eofOK(err)
 			}
 		case "2":
-			if err := t.networkMenu(); err != nil {
+			if err := t.checkupMenu(); err != nil {
 				return eofOK(err)
 			}
 		case "3":
-			if err := t.showPorts(); err != nil {
+			if err := t.initMenu(); err != nil {
 				return eofOK(err)
 			}
 		case "4":
-			if err := t.showProcesses(); err != nil {
+			if err := t.packagesMenu(); err != nil {
 				return eofOK(err)
 			}
 		case "5":
-			if err := t.webPanelMenu(); err != nil {
+			if err := t.firewallMenu(); err != nil {
 				return eofOK(err)
 			}
 		case "6":
+			if err := t.networkMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "7":
+			if err := t.portsProcessMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "8":
+			if err := t.diskMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "9":
+			if err := t.servicesMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "10":
+			if err := t.logsMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "11":
+			if err := t.siteEnvMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "12":
+			if err := t.sshAuditMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "13":
+			if err := t.backupMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "14":
+			if err := t.updateMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "15":
+			if err := t.webPanelMenu(); err != nil {
+				return eofOK(err)
+			}
+		case "16":
 			if err := t.showHelp(); err != nil {
 				return eofOK(err)
 			}
 		case "0":
 			return nil
 		default:
-			t.printErr(errors.New("无效选项，请输入 0-6 之间的数字"))
+			t.printErr(errors.New("无效选项，请输入 0-16 之间的数字"))
 			t.pause()
 		}
 	}
@@ -317,6 +371,36 @@ func (t *tui) showProcesses() error {
 	return nil
 }
 
+func (t *tui) portsProcessMenu() error {
+	for {
+		t.drawHeader()
+		t.section("监听端口与进程")
+		t.item("1", "查看监听端口", "")
+		t.item("2", "查看进程列表（CPU 占用 Top 30）", "")
+		t.item("0", "返回主菜单", "")
+		fmt.Fprintln(t.out)
+		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-2]"), "", "")
+		if err != nil {
+			return eofOK(err)
+		}
+		switch choice {
+		case "1":
+			if err := t.showPorts(); err != nil {
+				return eofOK(err)
+			}
+		case "2":
+			if err := t.showProcesses(); err != nil {
+				return eofOK(err)
+			}
+		case "0":
+			return nil
+		default:
+			t.printErr(errors.New("无效选项，请输入 0-2 之间的数字"))
+			t.pause()
+		}
+	}
+}
+
 func (t *tui) networkMenu() error {
 	for {
 		t.drawHeader()
@@ -324,9 +408,10 @@ func (t *tui) networkMenu() error {
 		t.item("1", "DNS 记录查询（A / AAAA / CNAME / MX / TXT / NS）", "")
 		t.item("2", "TCP 端口连通性检测", "")
 		t.item("3", "HTTP 状态与 SSL 证书检测", "")
+		t.item("4", "网络测速（下行带宽）", "")
 		t.item("0", "返回主菜单", "")
 		fmt.Fprintln(t.out)
-		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-3]"), "", "")
+		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-4]"), "", "")
 		if err != nil {
 			return eofOK(err)
 		}
@@ -343,13 +428,36 @@ func (t *tui) networkMenu() error {
 			if err := t.httpProbe(); err != nil {
 				return eofOK(err)
 			}
+		case "4":
+			if err := t.speedTest(); err != nil {
+				return eofOK(err)
+			}
 		case "0":
 			return nil
 		default:
-			t.printErr(errors.New("无效选项，请输入 0-3 之间的数字"))
+			t.printErr(errors.New("无效选项，请输入 0-4 之间的数字"))
 			t.pause()
 		}
 	}
+}
+
+func (t *tui) speedTest() error {
+	t.section("网络测速")
+	size, err := t.ask("下载测试大小（MB）", "10", "直接回车使用 10 MB 测试文件；网络较慢可改 5")
+	if err != nil {
+		return err
+	}
+	n, convErr := strconv.Atoi(size)
+	if convErr != nil || n < 1 || n > 100 {
+		n = 10
+	}
+	fmt.Fprintln(t.out)
+	fmt.Fprintf(t.out, "  %s\n", t.c(ansiDim, "正在测速，最多可能需要 45 秒，请稍候..."))
+	if err := cmdSpeed([]string{"--size", strconv.Itoa(n)}); err != nil {
+		t.printErr(err)
+	}
+	t.pause()
+	return nil
 }
 
 func (t *tui) dnsQuery() error {
@@ -438,14 +546,14 @@ func (t *tui) showHelp() error {
 	fmt.Fprintln(t.out)
 	fmt.Fprintf(t.out, "  %s\n", t.c(ansiBold, "常用操作："))
 	fmt.Fprintf(t.out, "  • 直接运行 %s 打开本菜单（也可以使用 %s）\n", t.c(ansiCyan, "sudo toolbox"), t.c(ansiCyan, "sudo tb"))
-	fmt.Fprintf(t.out, "  • 在「5) Web 管理面板」里选择「初始化并开启 Web 面板」，按提示填监听地址、端口和密码")
+	fmt.Fprintf(t.out, "  • 在「15) Web 管理面板」里选择「初始化并开启 Web 面板」，可直接回车使用一键默认配置（0.0.0.0:8848 + 随机密码 + 自动放行本机防火墙）")
 	fmt.Fprintln(t.out)
 	fmt.Fprintf(t.out, "  • 初始化时会自动生成 16 位随机密码（只显示一次），也可以自己输入至少 8 位密码")
-	fmt.Fprintf(t.out, "  • 公网使用建议在云厂商安全组和服务器防火墙放行对应 TCP 端口")
+	fmt.Fprintf(t.out, "  • 开启面板时会自动尝试放行本机防火墙（ufw / firewalld / iptables），并检测宝塔 / 1Panel 与云厂商，给出对应放行位置")
 	fmt.Fprintf(t.out, "  • 需要 HTTPS 时，可在宝塔/Nginx 把域名反代到 127.0.0.1:端口，或在脚本模式下传 --tls-cert / --tls-key")
 	fmt.Fprintln(t.out)
 	fmt.Fprintf(t.out, "  %s\n", t.c(ansiBold, "脚本模式（可选）："))
-	fmt.Fprintf(t.out, "  %s\n", "toolbox sysinfo | ports | dns | tcp | http | panel status | panel enable | panel disable | panel password")
+	fmt.Fprintf(t.out, "  %s\n", "toolbox sysinfo | ports | dns | tcp | http | firewall | checkup | disk | largefiles | services | logs | speed | sshauth | siteenv | packages | backup | update | autoupdate | panel status | panel enable | panel disable")
 	fmt.Fprintln(t.out)
 	fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiDim, "项目地址:"), "https://github.com/dawgnation1986/toolbox")
 	fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiDim, "配置文件:"), t.cfgPath)
@@ -594,8 +702,56 @@ func (t *tui) webInit() error {
 	}
 	t.section("初始化并开启 Web 管理面板")
 	fmt.Fprintf(t.out, "  %s\n", t.c(ansiDim, "面板默认关闭；初始化后会写入配置，并在 systemd 环境下自动启动服务。"))
+	fmt.Fprintf(t.out, "  %s\n\n", t.c(ansiDim, "默认配置已自动填好：监听 0.0.0.0:8848，自动生成 16 位密码，并自动尝试放行本机防火墙。"))
+	t.item("1", "一键默认配置开启（推荐）", t.c(ansiDim, "0.0.0.0:8848 · 随机密码 · 自动放行端口"))
+	t.item("2", "自定义配置（默认值已预填）", t.c(ansiDim, "自己设置监听地址 / 端口 / 密码"))
+	t.item("0", "返回", "")
 	fmt.Fprintln(t.out)
+	choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-2]"), "1", "")
+	if err != nil {
+		return err
+	}
+	switch choice {
+	case "0":
+		return nil
+	case "2":
+		return t.webInitCustom(cfg)
+	}
+	// 一键默认配置
+	listen := cfg.Panel.Listen
+	if listen == "" {
+		listen = config.DefaultListen
+	}
+	port := cfg.Panel.Port
+	if port == 0 {
+		port = config.DefaultPort
+	}
+	if portBusy(listen, port) {
+		t.printErr(fmt.Errorf("默认端口 %s:%d 已被占用，请改用自定义配置换一个端口", listen, port))
+		ans, err := t.ask("改用自定义配置？[y/N]", "Y", "")
+		if err != nil {
+			return err
+		}
+		if strings.EqualFold(ans, "y") || strings.EqualFold(ans, "yes") {
+			return t.webInitCustom(cfg)
+		}
+		return nil
+	}
+	fmt.Fprintln(t.out)
+	fmt.Fprintf(t.out, "  %s\n", t.c(ansiDim, fmt.Sprintf("正在使用默认配置开启（%s:%d）并自动放行端口...", listen, port)))
+	res, err := enablePanel(t.cfgPath, cfg, port, listen, "", cfg.Panel.TLSCert, cfg.Panel.TLSKey)
+	if err != nil {
+		t.printErr(err)
+		t.pause()
+		return nil
+	}
+	t.printEnableResultTUI(res)
+	t.pause()
+	return nil
+}
 
+func (t *tui) webInitCustom(cfg config.Config) error {
+	t.section("自定义配置（默认值已预填，直接回车即可）")
 	listen, err := t.ask("监听地址", cfg.Panel.Listen, "直接回车监听所有网卡；只通过 Nginx 反代访问可填 127.0.0.1")
 	if err != nil {
 		return err
@@ -606,7 +762,7 @@ func (t *tui) webInit() error {
 
 	var port int
 	for {
-		portStr, err := t.ask("面板端口", strconv.Itoa(cfg.Panel.Port), "范围 1-65535；请记住在云厂商安全组和服务器防火墙放行该端口")
+		portStr, err := t.ask("面板端口", strconv.Itoa(cfg.Panel.Port), "范围 1-65535；开启时会自动尝试放行本机防火墙")
 		if err != nil {
 			return err
 		}
@@ -642,7 +798,7 @@ func (t *tui) webInit() error {
 	}
 
 	fmt.Fprintln(t.out)
-	fmt.Fprintf(t.out, "  %s\n", t.c(ansiDim, "正在写入配置并启动 Web 面板..."))
+	fmt.Fprintf(t.out, "  %s\n", t.c(ansiDim, "正在写入配置、启动 Web 面板并自动尝试放行端口..."))
 	res, err := enablePanel(t.cfgPath, cfg, port, listen, password, cfg.Panel.TLSCert, cfg.Panel.TLSKey)
 	if err != nil {
 		t.printErr(err)
@@ -674,8 +830,9 @@ func (t *tui) printEnableResultTUI(res enableResult) {
 		fmt.Fprintf(t.out, "  请返回「Web 管理面板」选择「前台运行面板」临时启动，或运行 %s。\n", t.c(ansiCyan, "sudo toolbox serve"))
 	}
 	fmt.Fprintln(t.out)
-	fmt.Fprintf(t.out, "  %s\n", t.c(ansiDim, fmt.Sprintf("请在云厂商安全组和服务器防火墙放行 TCP %d 端口。", cfg.Panel.Port)))
-	fmt.Fprintf(t.out, "  %s\n", t.c(ansiDim, "忘记密码或修改端口：再次运行 sudo toolbox →「Web 管理面板」。"))
+	t.printFirewallReportTUI(res.fw)
+	fmt.Fprintln(t.out)
+	fmt.Fprintf(t.out, "  %s\n", t.c(ansiDim, "忘记密码或修改端口：再次运行 sudo toolbox →「15) Web 管理面板」。"))
 }
 
 func (t *tui) webResetPassword(cfg config.Config) error {
@@ -773,7 +930,8 @@ func (t *tui) webModify(cfg config.Config) error {
 	} else {
 		fmt.Fprintf(t.out, "  %s\n", t.c(ansiYellow, "未检测到 systemd，请重新前台启动面板使配置生效。"))
 	}
-	fmt.Fprintf(t.out, "  %s\n", t.c(ansiDim, fmt.Sprintf("请记得在安全组和防火墙放行新的 TCP %d 端口。", res.cfg.Panel.Port)))
+	fmt.Fprintln(t.out)
+	t.printFirewallReportTUI(res.fw)
 	t.pause()
 	return nil
 }
@@ -816,4 +974,694 @@ func (t *tui) webServeForeground(cfg config.Config) error {
 	}
 	t.pause()
 	return nil
+}
+
+func (t *tui) confirm(question, def string) (bool, error) {
+	ans, err := t.ask(question, def, "")
+	if err != nil {
+		return false, err
+	}
+	ans = strings.ToLower(strings.TrimSpace(ans))
+	return ans == "y" || ans == "yes" || ans == "是", nil
+}
+
+func (t *tui) printFirewallReportTUI(fw firewall.Report) {
+	state := "未放行"
+	if fw.AllowsPort {
+		state = "已放行 / 无拦截"
+	}
+	fmt.Fprintf(t.out, "  %s %s（%s），TCP %d %s\n", t.c(ansiBold, "端口放行:"), fw.Backend, activeText(fw.BackendActive), fw.Port, state)
+	fmt.Fprintf(t.out, "  %s %s ｜ %s %s\n", t.c(ansiDim, "服务器面板:"), panelText(fw.Panel), t.c(ansiDim, "云厂商:"), fw.Provider)
+	if fw.AutoMessage != "" {
+		fmt.Fprintf(t.out, "  %s %s\n", t.c(ansiBold, "自动放行:"), fw.AutoMessage)
+	}
+	fmt.Fprintf(t.out, "  %s\n", t.c(ansiBold, "放行位置指引:"))
+	for _, s := range fw.Steps {
+		fmt.Fprintf(t.out, "    - %s\n", s)
+	}
+}
+
+func (t *tui) firewallMenu() error {
+	t.drawHeader()
+	t.section("防火墙与端口放行")
+	cfg, _ := config.Load(t.cfgPath)
+	defPort := cfg.Panel.Port
+	if defPort == 0 {
+		defPort = config.DefaultPort
+	}
+	portStr, err := t.ask("要检测的 TCP 端口", strconv.Itoa(defPort), "直接回车检测 Web 管理面板端口")
+	if err != nil {
+		return err
+	}
+	port, convErr := strconv.Atoi(strings.TrimSpace(portStr))
+	if convErr != nil || port < 1 || port > 65535 {
+		t.printErr(errors.New("端口必须是 1-65535 的数字"))
+		t.pause()
+		return nil
+	}
+	fmt.Fprintln(t.out)
+	rep := firewall.Inspect(port)
+	t.printFirewallReportTUI(rep)
+	if !rep.AllowsPort {
+		fmt.Fprintln(t.out)
+		ok, err := t.confirm("是否自动尝试放行本机防火墙？[y/N]", "Y")
+		if err != nil {
+			return err
+		}
+		if ok {
+			if err := requireRoot(); err != nil {
+				t.printErr(err)
+			} else {
+				fmt.Fprintf(t.out, "\n  %s\n\n", t.c(ansiDim, "正在尝试放行本机防火墙..."))
+				rep = firewall.Open(port)
+				t.printFirewallReportTUI(rep)
+			}
+		}
+	}
+	t.pause()
+	return nil
+}
+
+func (t *tui) checkupMenu() error {
+	t.drawHeader()
+	t.section("系统巡检与评分")
+	if err := cmdCheckup(nil); err != nil {
+		t.printErr(err)
+	}
+	t.pause()
+	return nil
+}
+
+func (t *tui) initMenu() error {
+	for {
+		t.drawHeader()
+		t.section("系统初始化与优化")
+		st := ops.GetInitStatus()
+		fmt.Fprintf(t.out, "  当前时区: %s ｜ NTP: %s ｜ BBR: %s\n", st.Timezone, st.NTP, map[bool]string{true: "已开启", false: "未开启"}[st.BBREnabled])
+		fmt.Fprintf(t.out, "  拥塞控制: %s ｜ 队列: %s ｜ swappiness: %s\n\n", st.Congestion, st.Qdisc, st.Swappiness)
+		t.item("1", "设置时区（默认 Asia/Shanghai）", "")
+		t.item("2", "开启 NTP 时间同步", "")
+		t.item("3", "开启 BBR（FQ + BBR 加速）", "")
+		t.item("4", "设置 vm.swappiness（0-100）", "")
+		t.item("0", "返回主菜单", "")
+		fmt.Fprintln(t.out)
+		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-4]"), "", "")
+		if err != nil {
+			return eofOK(err)
+		}
+		switch choice {
+		case "0":
+			return nil
+		case "1":
+			tz, err := t.ask("时区", "Asia/Shanghai", "例如 Asia/Shanghai、UTC、Asia/Hong_Kong")
+			if err != nil {
+				return err
+			}
+			if err := requireRoot(); err != nil {
+				t.printErr(err)
+			} else if msg, err := ops.SetTimezone(tz); err != nil {
+				t.printErr(err)
+			} else {
+				t.printOK(msg)
+			}
+			t.pause()
+		case "2":
+			if err := requireRoot(); err != nil {
+				t.printErr(err)
+			} else if msg, err := ops.EnableNTP(); err != nil {
+				t.printErr(err)
+			} else {
+				t.printOK(msg)
+			}
+			t.pause()
+		case "3":
+			ok, err := t.confirm("确认开启 BBR？[y/N]", "Y")
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
+			if err := requireRoot(); err != nil {
+				t.printErr(err)
+			} else if msg, err := ops.EnableBBR(); err != nil {
+				t.printErr(err)
+			} else {
+				t.printOK(msg)
+			}
+			t.pause()
+		case "4":
+			cur := st.Swappiness
+			if cur == "" {
+				cur = "10"
+			}
+			v, err := t.ask("swappiness（0-100，越小越倾向使用物理内存）", cur, "")
+			if err != nil {
+				return err
+			}
+			n, convErr := strconv.Atoi(strings.TrimSpace(v))
+			if convErr != nil || n < 0 || n > 100 {
+				t.printErr(errors.New("swappiness 必须是 0-100 的数字"))
+				t.pause()
+				continue
+			}
+			if err := requireRoot(); err != nil {
+				t.printErr(err)
+			} else if msg, err := ops.SetSwappiness(n); err != nil {
+				t.printErr(err)
+			} else {
+				t.printOK(msg)
+			}
+			t.pause()
+		default:
+			t.printErr(errors.New("无效选项，请输入 0-4 之间的数字"))
+			t.pause()
+		}
+	}
+}
+
+func (t *tui) packagesMenu() error {
+	for {
+		t.drawHeader()
+		t.section("软件安装与管理")
+		mgr := ops.PackageManager()
+		if mgr == "" {
+			t.printErr(errors.New("未检测到 apt / dnf / yum 包管理器"))
+			t.pause()
+			return nil
+		}
+		fmt.Fprintf(t.out, "  包管理器: %s\n\n", mgr)
+		t.item("1", "检查可更新的软件包", "")
+		t.item("2", "更新软件源缓存", "")
+		t.item("3", "升级全部软件包", "")
+		t.item("4", "安装软件包", "")
+		t.item("5", "卸载软件包", "")
+		t.item("6", "清理软件包缓存", "")
+		t.item("7", "清理无用依赖（autoremove）", "")
+		t.item("0", "返回主菜单", "")
+		fmt.Fprintln(t.out)
+		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-7]"), "", "")
+		if err != nil {
+			return eofOK(err)
+		}
+		if choice == "0" {
+			return nil
+		}
+		if choice == "1" {
+			t.drawHeader()
+			t.section("可更新的软件包")
+			if err := cmdPackages([]string{"updates"}); err != nil {
+				t.printErr(err)
+			}
+			t.pause()
+			continue
+		}
+		if err := requireRoot(); err != nil {
+			t.printErr(err)
+			t.pause()
+			continue
+		}
+		action, pkg := "", ""
+		switch choice {
+		case "2":
+			action = "update"
+		case "3":
+			action = "upgrade"
+		case "4":
+			action = "install"
+		case "5":
+			action = "remove"
+		case "6":
+			action = "clean"
+		case "7":
+			action = "autoremove"
+		default:
+			t.printErr(errors.New("无效选项，请输入 0-7 之间的数字"))
+			t.pause()
+			continue
+		}
+		if action == "install" || action == "remove" {
+			var err error
+			pkg, err = t.ask("软件包名称", "", "只填写一个包名，例如 nginx")
+			if err != nil {
+				return err
+			}
+			if strings.TrimSpace(pkg) == "" {
+				t.printErr(errors.New("软件包名称不能为空"))
+				t.pause()
+				continue
+			}
+		}
+		if action == "upgrade" || action == "remove" || action == "autoremove" {
+			ok, err := t.confirm(fmt.Sprintf("确认执行 %s %s？[y/N]", action, pkg), "N")
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
+		}
+		fmt.Fprintln(t.out)
+		fmt.Fprintf(t.out, "  %s\n\n", t.c(ansiDim, fmt.Sprintf("正在执行 %s %s，请稍候...", action, pkg)))
+		out, err := ops.RunPackageAction(action, pkg)
+		if out != "" {
+			fmt.Fprintln(t.out, out)
+		}
+		if err != nil {
+			t.printErr(err)
+		} else {
+			t.printOK(fmt.Sprintf("已完成: %s %s", action, pkg))
+		}
+		t.pause()
+	}
+}
+
+func (t *tui) diskMenu() error {
+	for {
+		t.drawHeader()
+		t.section("磁盘占用与大文件")
+		t.item("1", "分析目录占用（du，一级子目录排序）", "")
+		t.item("2", "查找大文件", "")
+		t.item("3", "查看磁盘空间总览", "")
+		t.item("0", "返回主菜单", "")
+		fmt.Fprintln(t.out)
+		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-3]"), "", "")
+		if err != nil {
+			return eofOK(err)
+		}
+		switch choice {
+		case "0":
+			return nil
+		case "1":
+			path, err := t.ask("要分析的目录", "/", "例如 / 或 /www 或 /var/log")
+			if err != nil {
+				return err
+			}
+			top, err := t.ask("显示前几条", "20", "")
+			if err != nil {
+				return err
+			}
+			if _, convErr := strconv.Atoi(top); convErr != nil {
+				top = "20"
+			}
+			fmt.Fprintln(t.out)
+			if err := cmdDisk([]string{path, "--top", top}); err != nil {
+				t.printErr(err)
+			}
+			t.pause()
+		case "2":
+			path, err := t.ask("要扫描的目录", "/", "例如 /var 或 /www")
+			if err != nil {
+				return err
+			}
+			minMB, err := t.ask("最小文件大小（MB）", "50", "")
+			if err != nil {
+				return err
+			}
+			if _, convErr := strconv.Atoi(minMB); convErr != nil {
+				minMB = "50"
+			}
+			fmt.Fprintln(t.out)
+			if err := cmdLargeFiles([]string{path, "--min-mb", minMB}); err != nil {
+				t.printErr(err)
+			}
+			t.pause()
+		case "3":
+			fmt.Fprintln(t.out)
+			ov := system.Collect()
+			for _, d := range ov.Disks {
+				fmt.Fprintf(t.out, "  %-12s 挂载 %-12s 已用 %s / %s（%.1f%%）\n", d.Device, d.Mount, humanBytes(d.Used), humanBytes(d.Total), d.Percent)
+			}
+			t.pause()
+		default:
+			t.printErr(errors.New("无效选项，请输入 0-3 之间的数字"))
+			t.pause()
+		}
+	}
+}
+
+func (t *tui) servicesMenu() error {
+	for {
+		t.drawHeader()
+		t.section("服务管理（systemd）")
+		if !ops.SystemdAvailable() {
+			t.printErr(errors.New("未检测到 systemd（当前环境可能使用了其它 init 或处于容器内）"))
+			t.pause()
+			return nil
+		}
+		t.item("1", "查看服务列表（失败 / 运行中优先）", "")
+		t.item("2", "管理指定服务（启动 / 停止 / 重启 / 开机自启）", "")
+		t.item("0", "返回主菜单", "")
+		fmt.Fprintln(t.out)
+		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-2]"), "", "")
+		if err != nil {
+			return eofOK(err)
+		}
+		switch choice {
+		case "0":
+			return nil
+		case "1":
+			list, err := ops.Services()
+			if err != nil {
+				t.printErr(err)
+				t.pause()
+				continue
+			}
+			max := len(list)
+			if max > 80 {
+				max = 80
+			}
+			fmt.Fprintf(t.out, "\n  %-34s %-9s %-9s %s\n", "服务", "ACTIVE", "SUB", "描述")
+			for _, s := range list[:max] {
+				fmt.Fprintf(t.out, "  %-34s %-9s %-9s %s\n", s.Name, s.Active, s.Sub, s.Description)
+			}
+			if len(list) > max {
+				fmt.Fprintf(t.out, "\n  %s\n", t.c(ansiDim, fmt.Sprintf("共 %d 个服务，仅显示前 %d 个；完整列表可用 toolbox services", len(list), max)))
+			}
+			t.pause()
+		case "2":
+			name, err := t.ask("服务名", "", "例如 nginx 或 nginx.service")
+			if err != nil {
+				return err
+			}
+			if strings.TrimSpace(name) == "" {
+				t.printErr(errors.New("服务名不能为空"))
+				t.pause()
+				continue
+			}
+			code, err := t.ask("操作", "3", "1 启动  2 停止  3 重启  4 重载  5 开机自启  6 取消开机自启")
+			if err != nil {
+				return err
+			}
+			actions := map[string]string{"1": "start", "2": "stop", "3": "restart", "4": "reload", "5": "enable", "6": "disable"}
+			action, ok := actions[strings.TrimSpace(code)]
+			if !ok {
+				t.printErr(errors.New("无效操作"))
+				t.pause()
+				continue
+			}
+			if err := requireRoot(); err != nil {
+				t.printErr(err)
+				t.pause()
+				continue
+			}
+			confirm, err := t.confirm(fmt.Sprintf("确认对 %s 执行 %s？[y/N]", name, action), "N")
+			if err != nil {
+				return err
+			}
+			if !confirm {
+				continue
+			}
+			out, err := ops.ServiceAction(name, action)
+			if err != nil {
+				t.printErr(err)
+			} else if strings.TrimSpace(out) != "" {
+				fmt.Fprintln(t.out, out)
+				t.pause()
+			} else {
+				t.printOK(fmt.Sprintf("已执行 systemctl %s %s", action, name))
+				t.pause()
+			}
+		default:
+			t.printErr(errors.New("无效选项，请输入 0-2 之间的数字"))
+			t.pause()
+		}
+	}
+}
+
+func (t *tui) logsMenu() error {
+	t.drawHeader()
+	t.section("系统错误日志")
+	lines, err := t.ask("显示最近多少行", "80", "范围 1-400；优先读取 journalctl -p err")
+	if err != nil {
+		return err
+	}
+	if n, convErr := strconv.Atoi(strings.TrimSpace(lines)); convErr != nil || n < 1 || n > 400 {
+		lines = "80"
+	}
+	fmt.Fprintln(t.out)
+	if err := cmdLogs([]string{"--lines", lines}); err != nil {
+		t.printErr(err)
+	}
+	t.pause()
+	return nil
+}
+
+func (t *tui) siteEnvMenu() error {
+	t.drawHeader()
+	t.section("建站环境与面板检测")
+	if err := cmdSiteEnv(nil); err != nil {
+		t.printErr(err)
+	}
+	t.pause()
+	return nil
+}
+
+func (t *tui) sshAuditMenu() error {
+	t.drawHeader()
+	t.section("SSH 安全审计")
+	if err := cmdSSHAudit(nil); err != nil {
+		t.printErr(err)
+	}
+	t.pause()
+	return nil
+}
+
+func (t *tui) backupMenu() error {
+	for {
+		t.drawHeader()
+		t.section("备份与恢复")
+		list := ops.ListBackups()
+		fmt.Fprintf(t.out, "  备份目录: %s（共 %d 个备份）\n\n", ops.BackupDir(), len(list))
+		t.item("1", "创建配置备份（配置 + systemd 服务文件）", "")
+		t.item("2", "查看全部备份", "")
+		t.item("3", "恢复备份", "")
+		t.item("0", "返回主菜单", "")
+		fmt.Fprintln(t.out)
+		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-3]"), "", "")
+		if err != nil {
+			return eofOK(err)
+		}
+		switch choice {
+		case "0":
+			return nil
+		case "1":
+			if err := requireRoot(); err != nil {
+				t.printErr(err)
+				t.pause()
+				continue
+			}
+			f, err := ops.CreateBackup(t.cfgPath, version)
+			if err != nil {
+				t.printErr(err)
+				t.pause()
+				continue
+			}
+			t.printOK("备份已创建: " + f.Path)
+			fmt.Fprintf(t.out, "  大小: %s\n", ops.HumanBytes(f.Size))
+			t.pause()
+		case "2":
+			fmt.Fprintln(t.out)
+			if len(list) == 0 {
+				fmt.Fprintln(t.out, "  还没有备份")
+			} else {
+				fmt.Fprintf(t.out, "  %-40s %-10s %s\n", "备份文件", "大小", "时间")
+				for _, b := range list {
+					fmt.Fprintf(t.out, "  %-40s %-10s %s\n", b.Name, ops.HumanBytes(b.Size), b.ModTime)
+				}
+			}
+			t.pause()
+		case "3":
+			if len(list) == 0 {
+				fmt.Fprintln(t.out, "\n  还没有备份，无法恢复。")
+				t.pause()
+				continue
+			}
+			for i, b := range list {
+				fmt.Fprintf(t.out, "  %d) %s  %s  %s\n", i+1, b.Name, ops.HumanBytes(b.Size), b.ModTime)
+			}
+			sel, err := t.ask("要恢复的备份序号或文件名", list[0].Name, "直接回车恢复最新备份")
+			if err != nil {
+				return err
+			}
+			target := ""
+			sel = strings.TrimSpace(sel)
+			if idx, convErr := strconv.Atoi(sel); convErr == nil && idx >= 1 && idx <= len(list) {
+				target = list[idx-1].Path
+			} else if strings.ContainsAny(sel, "/\\") {
+				target = sel
+			} else {
+				target = ""
+				for _, b := range list {
+					if b.Name == sel {
+						target = b.Path
+						break
+					}
+				}
+			}
+			if target == "" {
+				t.printErr(errors.New("找不到该备份"))
+				t.pause()
+				continue
+			}
+			ok, err := t.confirm("恢复会覆盖当前配置，确认继续？[y/N]", "N")
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
+			if err := requireRoot(); err != nil {
+				t.printErr(err)
+				t.pause()
+				continue
+			}
+			restored, err := ops.RestoreBackup(target, t.cfgPath)
+			if err != nil {
+				t.printErr(err)
+			} else {
+				t.printOK("已恢复: " + restored)
+				fmt.Fprintln(t.out, "  如面板服务正在运行，请执行: sudo systemctl restart toolbox")
+			}
+			t.pause()
+		default:
+			t.printErr(errors.New("无效选项，请输入 0-3 之间的数字"))
+			t.pause()
+		}
+	}
+}
+
+func (t *tui) updateMenu() error {
+	for {
+		t.drawHeader()
+		t.section("检查更新与自动更新")
+		st := update.AutoUpdateStatus()
+		autoTag := "未开启"
+		if st.Enabled {
+			autoTag = "已开启"
+			if st.TimerActive {
+				autoTag += " · 运行中"
+			}
+		}
+		fmt.Fprintf(t.out, "  当前版本: %s\n\n", version)
+		t.item("1", "检查更新（有新版本时可立即更新）", "")
+		t.item("2", "自动更新（每天检查）", t.c(ansiDim, autoTag))
+		t.item("0", "返回主菜单", "")
+		fmt.Fprintln(t.out)
+		choice, err := t.ask(t.c(ansiBold, "请输入选项 [0-2]"), "", "")
+		if err != nil {
+			return eofOK(err)
+		}
+		switch choice {
+		case "0":
+			return nil
+		case "1":
+			fmt.Fprintln(t.out)
+			fmt.Fprintf(t.out, "  %s\n", t.c(ansiDim, "正在检查 GitHub Release，请稍候..."))
+			chk, err := update.Check(version)
+			if err != nil {
+				t.printErr(err)
+				t.pause()
+				continue
+			}
+			fmt.Fprintf(t.out, "\n  当前版本: %s\n  最新版本: %s\n", chk.Current, chk.Latest)
+			if version == "dev" {
+				fmt.Fprintln(t.out, "  当前是开发版本（dev），不执行自动更新；正式安装版可用本功能升级。")
+				t.pause()
+				continue
+			}
+			if !chk.HasUpdate {
+				t.printOK("当前已是最新版本")
+				t.pause()
+				continue
+			}
+			fmt.Fprintf(t.out, "  更新说明: %s\n", strings.TrimSpace(chk.Notes))
+			fmt.Fprintf(t.out, "  Release 页面: %s\n\n", chk.ReleaseURL)
+			ok, err := t.confirm(fmt.Sprintf("是否立即更新到 %s？[y/N]", chk.Latest), "Y")
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
+			if err := requireRoot(); err != nil {
+				t.printErr(err)
+				t.pause()
+				continue
+			}
+			fmt.Fprintf(t.out, "\n  %s\n", t.c(ansiDim, "正在下载并更新，请稍候..."))
+			res, err := update.Apply(version, false)
+			if err != nil {
+				t.printErr(err)
+				t.pause()
+				continue
+			}
+			t.printOK(fmt.Sprintf("更新完成: %s -> %s", res.From, res.To))
+			fmt.Fprintf(t.out, "  可执行文件: %s\n  旧版本备份: %s\n", res.Binary, res.Backup)
+			if res.RestartNote != "" {
+				fmt.Fprintf(t.out, "  %s\n", res.RestartNote)
+			}
+			t.pause()
+		case "2":
+			if st.Enabled {
+				fmt.Fprintf(t.out, "\n  %s\n\n", st.Message)
+				ok, err := t.confirm("确认关闭自动更新？[y/N]", "N")
+				if err != nil {
+					return err
+				}
+				if !ok {
+					continue
+				}
+				if err := requireRoot(); err != nil {
+					t.printErr(err)
+					t.pause()
+					continue
+				}
+				if err := update.DisableAutoUpdate(); err != nil {
+					t.printErr(err)
+				} else {
+					t.printOK("自动更新已关闭")
+				}
+				t.pause()
+				continue
+			}
+			if !st.Supported {
+				fmt.Fprintf(t.out, "\n  %s\n", t.c(ansiYellow, st.Message))
+				t.pause()
+				continue
+			}
+			fmt.Fprintf(t.out, "\n  开启后由 systemd timer 每天执行一次 `toolbox update --auto`，发现新版本会自动下载、校验并替换，然后重启 toolbox 服务。\n")
+			ok, err := t.confirm("确认开启自动更新？[y/N]", "Y")
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
+			if err := requireRoot(); err != nil {
+				t.printErr(err)
+				t.pause()
+				continue
+			}
+			exe, err := os.Executable()
+			if err != nil {
+				t.printErr(err)
+				t.pause()
+				continue
+			}
+			if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+				exe = resolved
+			}
+			if err := update.EnableAutoUpdate(exe); err != nil {
+				t.printErr(err)
+			} else {
+				t.printOK("自动更新已开启")
+				fmt.Fprintf(t.out, "  %s\n", update.AutoUpdateStatus().Message)
+			}
+			t.pause()
+		default:
+			t.printErr(errors.New("无效选项，请输入 0-2 之间的数字"))
+			t.pause()
+		}
+	}
 }

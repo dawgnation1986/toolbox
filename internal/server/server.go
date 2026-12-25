@@ -81,6 +81,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/tools/dns", s.authed(s.handleDNS))
 	s.mux.HandleFunc("POST /api/tools/tcp", s.authed(s.handleTCP))
 	s.mux.HandleFunc("POST /api/tools/http", s.authed(s.handleHTTP))
+	s.routesOps()
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
